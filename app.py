@@ -298,7 +298,8 @@ def chat_messages():
             'ReceiverID': data.get('receiver_id', ''),
             'GroupID': data.get('group_id', ''),
             'Message': data.get('text'),
-            'Timestamp': current_time()
+            'Timestamp': current_time(),
+            'FileLink': data.get('file_link', '')
         })
         return jsonify({"message": "Sent"}), 201
     

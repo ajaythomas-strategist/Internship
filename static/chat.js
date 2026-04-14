@@ -96,7 +96,21 @@ async function renderMessages() {
             const isMe = str(m.SenderID) === str(currentUser.id);
             const wrapper = document.createElement('div');
             wrapper.className = `message-wrapper ${isMe ? 'sent' : 'received'}`;
+            
+            let fileHtml = '';
+            if (m.FileLink) {
+                fileHtml = `
+                    <div class="attached-file" style="background:rgba(255,255,255,0.1); padding:8px; border-radius:10px; margin-bottom:5px; border:1px solid rgba(255,255,255,0.2);">
+                        <a href="${m.FileLink}" target="_blank" style="color:white; text-decoration:none; font-size:0.8rem; display:flex; align-items:center;">
+                            <svg viewBox="0 0 24 24" width="16" height="16" style="margin-right:8px;"><path fill="currentColor" d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                            View Attachment
+                        </a>
+                    </div>
+                `;
+            }
+
             wrapper.innerHTML = `
+                ${fileHtml}
                 <div class="bubble">${m.Message}</div>
                 <div class="timestamp">${m.Timestamp}</div>
             `;
@@ -113,6 +127,40 @@ function setupEventListeners() {
         renderContacts(e.target.value.toLowerCase());
     });
     
+    // File upload logic for chat
+    document.getElementById('file-input').addEventListener('change', async (e) => {
+        if(e.target.files.length === 0) return;
+        const file = e.target.files[0];
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('user_id', currentUser.id);
+        
+        try {
+            const res = await fetch('/api/files/upload', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+            if(res.ok) {
+                // Send a message with the file link
+                const payload = {
+                    sender_id: currentUser.id,
+                    text: `Sent a file: ${file.name}`,
+                    file_link: data.link
+                };
+                if(isGroupChat) payload.group_id = activeChat.replace('g','');
+                else payload.receiver_id = activeChat;
+                
+                await fetch('/api/chat/messages', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                renderMessages();
+            }
+        } catch(err) { alert('Attachment failed'); }
+    });
+
     document.getElementById('chat-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = document.getElementById('message-input');

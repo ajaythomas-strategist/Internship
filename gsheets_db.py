@@ -29,7 +29,7 @@ WORKSHEETS = {
     'Calendar': ['CalendarID', 'TaskID', 'UserID', 'Date', 'StartTime', 'EndTime', 'RecurringType', 'EndDate'],
     'Files': ['FileID', 'UserID', 'TaskID', 'FileName', 'DriveLink', 'Status', 'Comments'],
     'Leaves': ['LeaveID', 'UserID', 'Date', 'Reason', 'Status'],
-    'Messages': ['MessageID', 'SenderID', 'ReceiverID', 'GroupID', 'Message', 'Timestamp'],
+    'Messages': ['MessageID', 'SenderID', 'ReceiverID', 'GroupID', 'Message', 'Timestamp', 'FileLink'],
     'Notifications': ['NotificationID', 'Title', 'Message', 'Type', 'TargetRole', 'TargetGroup', 'CreatedBy', 'Timestamp']
 }
 
@@ -91,9 +91,16 @@ def init_db():
 # CRITICAL CRUD WRAPPERS
 
 MOCK_DB = {ws: [] for ws in WORKSHEETS.keys()}
-# Inject an admin user for initial testing
+# Inject the requested admin user for immediate local testing
 MOCK_DB['Users'] = [{
-    'UserID': 1, 'Name': 'Admin User', 'Identifier': 'admin@test.com', 'Password': 'password', 'Role': 'Admin', 'Status': 'Approved', 'SupervisorID': '', 'ProfilePhoto': ''
+    'UserID': 1, 
+    'Name': 'Ajay Thomas', 
+    'Identifier': 'ajay.thestrategist@gmail.com', 
+    'Password': 'AjayThomas@1', 
+    'Role': 'Admin', 
+    'Status': 'Approved', 
+    'SupervisorID': '', 
+    'ProfilePhoto': ''
 }]
 
 def fetch_all(sheet_name):
