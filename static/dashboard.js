@@ -99,6 +99,9 @@ function navTo(moduleName) {
         // Trigger data fetch for specific modules
         if(moduleName === 'attendance') fetchAttendanceLogs();
         if(moduleName === 'leaves') fetchLeaveHistory();
+        if(moduleName === 'files') fetchFiles();
+        if(moduleName === 'calendar') loadCalendar();
+        if(moduleName === 'notifications') fetchNotifications();
         if(moduleName === 'admin') {
             if(currentUser.role.toLowerCase() === 'admin') {
                 document.getElementById('panel-admin-only').style.display = 'block';
@@ -121,6 +124,102 @@ function navTo(moduleName) {
 function logout() {
     localStorage.removeItem('user');
     window.location.href = '/';
+}
+
+// --- Phase 4: Files Logic ---
+async function fetchFiles() {
+    try {
+        const res = await fetch(`/api/files?user_id=${currentUser.id}`);
+        const files = await res.json();
+        const list = document.getElementById('file-explorer-list');
+        list.innerHTML = '';
+        if(files.length === 0) {
+            list.innerHTML = '<div style="color:var(--text-muted); text-align:center;">No files found.</div>';
+            return;
+        }
+        files.forEach(f => {
+            list.innerHTML += `<div class="card" style="margin-bottom:10px; padding:10px; display:flex; justify-content:space-between; align-items:center;">
+                <span>${f.FileName}</span>
+                <a href="${f.DriveLink}" target="_blank" class="btn" style="padding:5px 10px; font-size:0.75rem;">View on Drive</a>
+            </div>`;
+        });
+    } catch(err) { console.error(err); }
+}
+
+async function uploadFile(e) {
+    e.preventDefault();
+    const title = document.getElementById('file-title').value;
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.onchange = async () => {
+        if(fileInput.files.length === 0) return;
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        formData.append('user_id', currentUser.id);
+        
+        try {
+            const res = await fetch('/api/files/upload', {
+                method: 'POST',
+                body: formData
+            });
+            if(res.ok) {
+                alert('File uploaded to Google Drive!');
+                fetchFiles();
+            }
+        } catch(err) { alert('Upload failed'); }
+    };
+    fileInput.click();
+}
+
+// --- Phase 5: Calendar Logic ---
+async function loadCalendar() {
+    try {
+        const res = await fetch(`/api/calendar?user_id=${currentUser.id}`);
+        const events = await res.json();
+        const grid = document.getElementById('calendar-grid');
+        grid.innerHTML = '';
+        if(events.length === 0) {
+            grid.innerHTML = '<div style="color:var(--text-muted); grid-column:span 7; align-self:center;">No upcoming deadlines or leaves.</div>';
+            return;
+        }
+        events.forEach(ev => {
+            const color = ev.type === 'task' ? 'var(--primary)' : 'var(--accent)';
+            grid.innerHTML += `<div style="background:var(--bg-white); border:1px solid ${color}; padding:10px; border-radius:var(--radius-md); text-align:left;">
+                <div style="font-size:0.7rem; color:${color}; font-weight:700;">${ev.type.toUpperCase()}</div>
+                <div style="font-weight:600; font-size:0.85rem;">${ev.title}</div>
+                <div style="font-size:0.75rem; color:var(--text-muted);">${ev.date}</div>
+            </div>`;
+        });
+    } catch(err) { console.error(err); }
+}
+
+// --- Phase 6: Notifications ---
+async function fetchNotifications() {
+    try {
+        const res = await fetch('/api/notifications');
+        const data = await res.json();
+        const feed = document.getElementById('notification-feed');
+        feed.innerHTML = '';
+        data.forEach(n => {
+            feed.innerHTML += `<div class="card" style="margin-bottom:10px;">
+                <h4 style="margin-bottom:5px;">${n.Title}</h4>
+                <p style="font-size:0.9rem; color:var(--text-muted);">${n.Message}</p>
+                <div style="font-size:0.75rem; color:var(--primary); margin-top:5px;">${n.Timestamp}</div>
+            </div>`;
+        });
+    } catch(err) { console.error(err); }
+}
+
+function broadcastPrompt() {
+    const title = prompt("Broadcast Title:");
+    const msg = prompt("Message:");
+    if(title && msg) {
+        fetch('/api/notifications', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({user_id: currentUser.id, title, message: msg})
+        }).then(() => fetchNotifications());
+    }
 }
 
 // --- Phase 2: Attendance Logic ---

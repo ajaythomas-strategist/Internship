@@ -233,6 +233,104 @@ def apply_leave():
 def get_leaves():
     return jsonify([ {"date": l['Date'], "status": l['Status'], "reason": l['Reason']} for l in db.fetch_many('Leaves', 'UserID', request.args.get('user_id')) ]), 200
 
+# === 7. Files Management ===
+@app.route('/api/files', methods=['GET'])
+def get_files():
+    user_id = request.args.get('user_id')
+    files = db.fetch_many('Files', 'UserID', user_id)
+    return jsonify(files), 200
+
+@app.route('/api/files/upload', methods=['POST'])
+def upload_file_api():
+    if 'file' not in request.files: return jsonify({"error": "No file"}), 400
+    file = request.files['file']
+    user_id = request.form.get('user_id')
+    task_id = request.form.get('task_id', '')
+    if not user_id: return jsonify({"error": "user_id required"}), 400
+    
+    link = db.upload_file_to_drive(file, file.filename, user_id, task_id)
+    return jsonify({"message": "File uploaded", "link": link}), 201
+
+# === 8. Calendar API ===
+@app.route('/api/calendar', methods=['GET'])
+def get_calendar():
+    user_id = request.args.get('user_id')
+    tasks = db.fetch_many('TaskAssignment', 'AssignedTo', user_id)
+    leaves = db.fetch_many('Leaves', 'UserID', user_id)
+    events = []
+    for t in tasks:
+        tm = db.fetch_one('TaskMaster', 'TaskID', str(t['TaskID']))
+        if tm: events.append({"title": f"Task: {tm['TaskName']}", "date": t.get('Deadline', 'N/A'), "type": "task"})
+    for l in leaves:
+        events.append({"title": f"Leave ({l['Status']})", "date": l['Date'], "type": "leave"})
+    return jsonify(events), 200
+
+# === 9. Chat (Messaging) ===
+@app.route('/api/chat/contacts', methods=['GET'])
+def get_chat_contacts():
+    user_id = request.args.get('user_id')
+    user = db.fetch_one('Users', 'UserID', user_id)
+    if not user: return jsonify([]), 404
+    
+    # Simple logic: users can talk to their group members and their supervisor/interns
+    contacts = []
+    if user['Role'] == 'Intern':
+        sup = db.fetch_one('Users', 'UserID', user['SupervisorID'])
+        if sup: contacts.append({"id": sup['UserID'], "name": sup['Name'], "type": "user", "avatar": sup['Name'][:2].upper()})
+    elif user['Role'] == 'Supervisor':
+        interns = db.fetch_many('Users', 'SupervisorID', user_id)
+        for i in interns: contacts.append({"id": i['UserID'], "name": i['Name'], "type": "user", "avatar": i['Name'][:2].upper()})
+    
+    # Add groups
+    groups = db.fetch_many('Groups', 'SupervisorID', user['SupervisorID'] if user['Role']=='Intern' else user_id)
+    for g in groups:
+        contacts.append({"id": f"g{g['GroupID']}", "name": g['Name'], "type": "group", "avatar": g['Name'][:2].upper()})
+    
+    return jsonify(contacts), 200
+
+@app.route('/api/chat/messages', methods=['GET', 'POST'])
+def chat_messages():
+    if request.method == 'POST':
+        data = request.get_json()
+        db.insert_row('Messages', {
+            'MessageID': db.generate_id('Messages', 'MessageID'),
+            'SenderID': data.get('sender_id'),
+            'ReceiverID': data.get('receiver_id', ''),
+            'GroupID': data.get('group_id', ''),
+            'Message': data.get('text'),
+            'Timestamp': current_time()
+        })
+        return jsonify({"message": "Sent"}), 201
+    
+    # Fetch for specific conversation
+    sid = request.args.get('user_id')
+    rid = request.args.get('other_id')
+    gid = request.args.get('group_id')
+    all_msgs = db.fetch_all('Messages')
+    if gid:
+        filtered = [m for m in all_msgs if str(m.get('GroupID')) == str(gid)]
+    else:
+        filtered = [m for m in all_msgs if (str(m.get('SenderID')) == str(sid) and str(m.get('ReceiverID')) == str(rid)) or (str(m.get('SenderID')) == str(rid) and str(m.get('ReceiverID')) == str(sid))]
+    
+    return jsonify(filtered), 200
+
+# === 10. Notifications ===
+@app.route('/api/notifications', methods=['GET', 'POST'])
+def manage_notifications():
+    if request.method == 'POST':
+        data = request.get_json()
+        db.insert_row('Notifications', {
+            'NotificationID': db.generate_id('Notifications', 'NotificationID'),
+            'Title': data.get('title'), 'Message': data.get('message'),
+            'Type': data.get('type', 'Alert'), 'TargetRole': data.get('role', 'All'),
+            'CreatedBy': data.get('user_id'), 'Timestamp': current_time()
+        })
+        return jsonify({"message": "Notification broadcasted"}), 201
+    
+    all_notifs = db.fetch_all('Notifications')
+    # Simple: return all for now
+    return jsonify(all_notifs[::-1]), 200
+
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 3000))
     app.run(debug=True, host='0.0.0.0', port=port)

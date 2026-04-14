@@ -156,3 +156,37 @@ def get_next_attempt(task_id, user_id):
     user_logs = [l for l in fetch_all('TaskLogs') if str(l['TaskID']) == str(task_id) and str(l['UserID']) == str(user_id)]
     attempts = [int(str(l['AttemptNo'])) for l in user_logs if str(l.get('AttemptNo', '')).isdigit()]
     return max(attempts) + 1 if attempts else 1
+
+# === FILE MANAGEMENT (Google Drive Interaction) ===
+
+def upload_file_to_drive(file_obj, filename, user_id, task_id=""):
+    """Uploads a file to the defined Google Drive Folder."""
+    service = get_drive_client()
+    if not service or not DRIVE_FOLDER_ID:
+        # Mock behavior for local testing if IDs missing
+        print("Drive client or Folder ID missing. Simulated upload.")
+        link = "https://drive.google.com/mock-link"
+    else:
+        from googleapiclient.http import MediaIoBaseUpload
+        import io
+        
+        file_metadata = {
+            'name': filename,
+            'parents': [DRIVE_FOLDER_ID]
+        }
+        media = MediaIoBaseUpload(io.BytesIO(file_obj.read()), mimetype='application/octet-stream', resumable=True)
+        file = service.files().create(body=file_metadata, media_body=media, fields='id, webViewLink').execute()
+        link = file.get('webViewLink')
+
+    # Log file in the "Files" sheet
+    insert_row('Files', {
+        'FileID': generate_id('Files', 'FileID'),
+        'UserID': user_id,
+        'TaskID': task_id,
+        'FileName': filename,
+        'DriveLink': link,
+        'Status': 'Active',
+        'Comments': f"Uploaded on {datetime.now().strftime('%Y-%m-%d')}"
+    })
+    return link
+
