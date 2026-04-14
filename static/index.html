@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authentication Portal</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+    <div class="auth-container animate" id="login-panel">
+        <h1>Welcome Back</h1>
+        <p class="subtitle">Enter your credentials to access your account.</p>
+        
+        <div id="login-message" class="message"></div>
+
+        <form id="login-form">
+            <div class="form-group">
+                <label for="login-id">Email or Mobile</label>
+                <input type="text" id="login-id" required placeholder="name@example.com">
+            </div>
+            
+            <div class="form-group">
+                <label for="login-password">Password</label>
+                <input type="password" id="login-password" required placeholder="••••••••">
+            </div>
+            
+            <div class="form-group" style="text-align: right;">
+                <button type="button" class="link-btn" onclick="togglePanel('forgot-panel')">Forgot Password?</button>
+            </div>
+            
+            <button type="submit" class="btn">Sign In</button>
+        </form>
+        
+        <div class="auth-switch">
+            Don't have an account? <button type="button" class="link-btn" onclick="togglePanel('signup-panel')">Sign Up</button>
+        </div>
+    </div>
+
+    <div class="auth-container hidden" id="signup-panel">
+        <h1>Create Account</h1>
+        <p class="subtitle">Join us to access the dashboard.</p>
+        
+        <div id="signup-message" class="message"></div>
+
+        <form id="signup-form">
+            <div class="form-group">
+                <label for="signup-name">Full Name</label>
+                <input type="text" id="signup-name" required placeholder="John Doe">
+            </div>
+            
+            <div class="form-group">
+                <label for="signup-id">Email or Mobile</label>
+                <input type="text" id="signup-id" required placeholder="name@example.com">
+            </div>
+            
+            <div class="form-group">
+                <label for="signup-password">Password</label>
+                <input type="password" id="signup-password" required placeholder="Create a password">
+            </div>
+            
+            <button type="submit" class="btn">Sign Up</button>
+        </form>
+        
+        <div class="auth-switch">
+            Already have an account? <button type="button" class="link-btn" onclick="togglePanel('login-panel')">Sign In</button>
+        </div>
+    </div>
+
+    <div class="auth-container hidden" id="forgot-panel">
+        <h1>Reset Password</h1>
+        <p class="subtitle">Create a new password for your account.</p>
+        
+        <div id="forgot-message" class="message"></div>
+
+        <form id="forgot-form">
+            <div class="form-group">
+                <label for="forgot-id">Email or Mobile</label>
+                <input type="text" id="forgot-id" required placeholder="Registered account ID">
+            </div>
+            
+            <div class="form-group">
+                <label for="forgot-password">New Password</label>
+                <input type="password" id="forgot-password" required placeholder="Enter new password">
+            </div>
+            
+            <button type="submit" class="btn">Update Password</button>
+        </form>
+        
+        <div class="auth-switch">
+            <button type="button" class="link-btn" onclick="togglePanel('login-panel')">Back to Login</button>
+        </div>
+    </div>
+
+    <script src="/auth.js"></script>
+</body>
+</html>

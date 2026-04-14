@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SaaS Dashboard</title>
+    <link rel="stylesheet" href="/saas.css">
+</head>
+<body>
+
+<div class="saas-layout">
+    
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar">
+        <div class="sidebar-logo">KVJ Platform</div>
+        <ul class="nav-menu">
+            <li class="nav-item"><a class="nav-link active" onclick="navTo('dashboard')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg> Dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" onclick="navTo('attendance')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> Attendance</a></li>
+            <li class="nav-item"><a class="nav-link" onclick="navTo('tasks')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg> Tasks</a></li>
+            <li class="nav-item"><a class="nav-link" onclick="navTo('calendar')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg> Calendar</a></li>
+            <li class="nav-item"><a class="nav-link" onclick="navTo('files')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg> Files</a></li>
+            <li class="nav-item"><a class="nav-link" href="/chat"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z"></path></svg> Chat</a></li>
+            <li class="nav-item"><a class="nav-link" onclick="navTo('leaves')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path></svg> Leaves</a></li>
+            
+            <li id="admin-nav-item" class="nav-item" style="display:none; margin-top:20px;"><a class="nav-link" onclick="navTo('admin')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg> Admin</a></li>
+            <li class="nav-item" style="margin-top:20px;"><a class="nav-link" onclick="logout()" style="color:#ef4444;"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg> Logout</a></li>
+        </ul>
+    </aside>
+
+    <!-- RIGHT MAIN WINDOW -->
+    <main class="main-area">
+        
+        <!-- TOPBAR -->
+        <header class="topbar">
+            <div class="search-wrapper">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                <input type="text" placeholder="Search tasks, files, contacts...">
+            </div>
+            
+            <div class="topbar-actions">
+                <button class="icon-action" onclick="navTo('notifications')">
+                    <svg fill="none" stroke="currentColor" width="22" height="22" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
+                    <span class="badge">3</span>
+                </button>
+                <div class="user-profile">
+                    <div class="avatar" id="avatar-initials" onclick="updateProfilePhoto()" title="Update Profile Photo" style="cursor:pointer;">U</div>
+                    <div style="display:flex; flex-direction:column;">
+                        <span style="font-weight:600; font-size:0.9rem;" id="user-identifier">User</span>
+                        <span style="font-size:0.75rem; color:var(--text-muted);" id="user-role">Role</span>
+                    </div>
+                </div>
+                <!-- Logout Button -->
+                <button class="icon-action" onclick="logout()" title="Logout" style="border-radius:var(--radius-md); padding:0 10px; background:rgba(239,68,68,0.1); color:#ef4444; border:none; width:auto; font-weight:600; font-size:0.85rem;">
+                    Logout
+                </button>
+            </div>
+        </header>
+
+        <!-- CONTENT SCROLL AREA -->
+        <div class="content-wrapper">
+            
+            <!-- MODULE: DASHBOARD -->
+            <div id="module-dashboard" class="module-view active">
+                <h2 class="section-title">Platform Overview</h2>
+                
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-icon blue"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>
+                        <div class="kpi-text"><h4>Today Work Hours</h4><h2>0h 0m</h2></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon purple"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg></div>
+                        <div class="kpi-text"><h4>Active Task</h4><h2>None</h2></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon yellow"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg></div>
+                        <div class="kpi-text"><h4>Attendance</h4><h2 style="color:var(--text-muted); font-size:1.1rem; margin-top:5px;">Clocked Out</h2></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon green"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg></div>
+                        <div class="kpi-text"><h4>Productivity</h4><h2>0%</h2></div>
+                    </div>
+                </div>
+
+                <div class="dashboard-grid">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 style="font-size:1.1rem; font-weight:600;">Upcoming Tasks</h3>
+                            <button class="btn" style="padding: 5px 10px; font-size:0.8rem;" onclick="navTo('tasks')">View All</button>
+                        </div>
+                        <table>
+                            <thead><tr><th>Task</th><th>Status</th><th>Deadline</th></tr></thead>
+                            <tbody>
+                                <tr><td colspan="3" align="center" style="color:var(--text-muted);">No tasks found. Enable backend integration.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-header"><h3 style="font-size:1.1rem; font-weight:600;">Calendar Preview</h3></div>
+                        <div style="height:150px; display:flex; align-items:center; justify-content:center; color:var(--text-muted); border:1px dashed var(--border); border-radius:var(--radius-md);">
+                            Select a Date
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODULE: ATTENDANCE -->
+            <div id="module-attendance" class="module-view">
+                <h2 class="section-title">Attendance Tracker</h2>
+                
+                <div class="card" style="margin-bottom: 20px; text-align: center;">
+                    <div style="font-size: 1.2rem; font-weight: 600; margin-bottom: 10px;">Current Status: <span id="attendance-status" style="color:var(--primary);">Offline</span></div>
+                    <div style="font-size: 0.85rem; color:var(--text-muted); margin-bottom: 20px;" id="location-status">Location: Pending...</div>
+                    
+                    <div style="display:flex; justify-content:center; gap:15px; flex-wrap:wrap;">
+                        <button class="btn" style="background:#10b981;" onclick="logAttendance('Clock In')">Clock In</button>
+                        <button class="btn" style="background:#f59e0b;" onclick="logAttendance('Start Break')">Start Break</button>
+                        <button class="btn" style="background:#3b82f6;" onclick="logAttendance('End Break')">End Break</button>
+                        <button class="btn" style="background:#ef4444;" onclick="logAttendance('Clock Out')">Clock Out</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">Attendance Log</h3>
+                    <table>
+                        <thead><tr><th>Time</th><th>Action</th><th>Location (Lat, Lng)</th></tr></thead>
+                        <tbody id="attendance-log-body">
+                            <tr><td colspan="3" align="center" style="color:var(--text-muted);">Loading logs...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- MODULE: TASKS -->
+            <div id="module-tasks" class="module-view">
+                <h2 class="section-title">Task Engine</h2>
+                <div style="display:flex; gap:20px; height:600px;">
+                    
+                    <!-- Left: Task List -->
+                    <div class="card" style="flex:1; overflow-y:auto;">
+                        <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">My Assigned Tasks</h3>
+                        <div id="task-list-container" style="display:flex; flex-direction:column; gap:10px;">
+                            <div style="color:var(--text-muted); text-align:center;">Loading tasks...</div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Task Detail & Actions -->
+                    <div class="card" style="flex:2; display:flex; flex-direction:column;">
+                        <div id="task-detail-empty" style="flex-grow:1; display:flex; justify-content:center; align-items:center; color:var(--text-muted);">
+                            Select a task to view details
+                        </div>
+                        <div id="task-detail-view" style="display:none; flex-direction:column; height:100%;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:15px; margin-bottom:15px;">
+                                <div>
+                                    <h3 id="td-title" style="font-size:1.3rem; margin-bottom:5px;">Task Title</h3>
+                                    <span id="td-status" class="status-pill status-warning">Pending</span>
+                                </div>
+                                <div style="text-align:right;">
+                                    <span style="font-size:0.8rem; color:var(--text-muted);">Time Logged</span>
+                                    <h2 id="td-time">00:00:00</h2>
+                                </div>
+                            </div>
+                            
+                            <p id="td-desc" style="color:var(--text-muted); line-height:1.5; flex-grow:1;">Description...</p>
+
+                            <div style="border-top:1px solid var(--border); padding-top:15px; display:flex; gap:15px; justify-content:flex-end;">
+                                <button class="btn" id="btn-task-start" style="background:#10b981;" onclick="taskAction('start')">Start Timer</button>
+                                <button class="btn" id="btn-task-pause" style="background:#f59e0b; display:none;" onclick="taskAction('pause')">Pause Timer</button>
+                                <button class="btn" id="btn-task-stop" style="background:#ef4444;" onclick="taskAction('stop')">File as Complete</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- MODULE: CALENDAR -->
+            <div id="module-calendar" class="module-view">
+                <h2 class="section-title">Schedule & Calendar</h2>
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                        <h3 style="font-size:1.1rem; font-weight:600;">Upcoming Deadlines and Tasks</h3>
+                        <div style="display:flex; gap:10px;">
+                            <button class="btn" style="padding:5px 15px; font-size:0.85rem; background:var(--bg-white); color:var(--text-main); border:1px solid var(--border);" onclick="loadCalendar('week')">Week</button>
+                            <button class="btn" style="padding:5px 15px; font-size:0.85rem;" onclick="loadCalendar('month')">Month</button>
+                        </div>
+                    </div>
+                    <div id="calendar-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); gap:10px; text-align:center; min-height:200px;">
+                        <div style="color:var(--text-muted); grid-column:span 7; align-self:center;">Calendar data will render here...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODULE: FILES -->
+            <div id="module-files" class="module-view">
+                <h2 class="section-title">File Management Engine</h2>
+                <div class="dashboard-grid">
+                    <div class="card">
+                        <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">Upload Document</h3>
+                        <form id="file-upload-form" onsubmit="uploadFile(event)" style="display:flex; flex-direction:column; gap:15px;">
+                            <input type="text" id="file-title" required placeholder="Document Title / Filename" style="padding:10px; border-radius:var(--radius-md); border:1px solid var(--border);">
+                            <div style="border:2px dashed var(--border); padding:30px; text-align:center; border-radius:var(--radius-md); color:var(--text-muted); background:#f8fafc;">
+                                Simulation: Drag & Drop here or <br><b style="color:var(--primary);">Browse Files</b>
+                            </div>
+                            <button type="submit" class="btn" style="background:var(--secondary);">Upload & Submit</button>
+                        </form>
+                    </div>
+                    <div class="card" style="overflow-y:auto; height:400px;">
+                        <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">My Files</h3>
+                        <div id="file-explorer-list" style="display:flex; flex-direction:column; gap:10px;">
+                            <div style="color:var(--text-muted); text-align:center;">Loading directory...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- MODULE: LEAVES -->
+            <div id="module-leaves" class="module-view">
+                <h2 class="section-title">Leave Management</h2>
+                
+                <div class="dashboard-grid">
+                    <div class="card">
+                        <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">Apply for Leave</h3>
+                        <form id="leave-form" onsubmit="submitLeave(event)" style="display:flex; flex-direction:column; gap:15px;">
+                            <div>
+                                <label style="font-size:0.85rem; font-weight:600; color:var(--text-muted);">Date</label><br>
+                                <input type="date" id="leave-date" required style="width:100%; padding:10px; border:1px solid var(--border); border-radius:var(--radius-md); font-family:'Inter';">
+                            </div>
+                            <div>
+                                <label style="font-size:0.85rem; font-weight:600; color:var(--text-muted);">Reason</label><br>
+                                <textarea id="leave-reason" required rows="3" style="width:100%; padding:10px; border:1px solid var(--border); border-radius:var(--radius-md); font-family:'Inter'; resize:none;" placeholder="Explain your reason..."></textarea>
+                            </div>
+                            <button type="submit" class="btn">Submit Application</button>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">Leave History</h3>
+                        <table>
+                            <thead><tr><th>Date</th><th>Status</th><th>Reason</th></tr></thead>
+                            <tbody id="leave-history-body">
+                                <tr><td colspan="3" align="center" style="color:var(--text-muted);">Loading history...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <!-- MODULE: NOTIFICATIONS -->
+            <div id="module-notifications" class="module-view">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                    <h2 class="section-title" style="margin-bottom:0;">Live Notifications</h2>
+                    <button class="btn" style="display:none; padding:8px 15px; font-size:0.9rem;" id="btn-broadcast" onclick="broadcastPrompt()">+ Create Broadcast</button>
+                </div>
+                <div id="notification-feed" style="display:flex; flex-direction:column; gap:15px;">
+                    <div style="color:var(--text-muted); text-align:center;">No new alerts.</div>
+                </div>
+            </div>
+            <div id="module-admin" class="module-view">
+                <h2 class="section-title">Administration & Management</h2>
+                
+                <!-- Admin Only Panel -->
+                <div id="panel-admin-only" style="display:none;">
+                    <div class="dashboard-grid">
+                        <div class="card">
+                            <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">Pending Approvals</h3>
+                            <table>
+                                <thead><tr><th>Email</th><th>Role</th><th>Action</th></tr></thead>
+                                <tbody id="admin-pending-users"></tbody>
+                            </table>
+                        </div>
+                        <div class="card">
+                            <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">Roster Assignment</h3>
+                            <div style="display:flex; gap:10px; margin-bottom:15px;">
+                                <select id="admin-select-intern" class="btn" style="background:var(--bg-white); color:var(--text-main); border:1px solid var(--border);"><option value="">Select Intern</option></select>
+                                <select id="admin-select-supervisor" class="btn" style="background:var(--bg-white); color:var(--text-main); border:1px solid var(--border);"><option value="">Select Sup</option></select>
+                                <button class="btn" onclick="assignSubToSup()">Assign</button>
+                            </div>
+                            <hr style="border:0; border-top:1px solid var(--border); margin: 15px 0;">
+                            <h4 style="margin-bottom:10px;">Quick Create Supervisor</h4>
+                            <div style="display:flex; gap:10px;">
+                                <input type="text" id="new-sup-id" placeholder="Supervisor Email" style="padding:10px; border-radius:var(--radius-md); border:1px solid var(--border); width:100%;">
+                                <input type="password" id="new-sup-pwd" placeholder="Password" style="padding:10px; border-radius:var(--radius-md); border:1px solid var(--border); width:100%;">
+                                <button class="btn" onclick="createSupervisor()">Create</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Supervisor Only Panel -->
+                <div id="panel-supervisor-only" style="display:none; margin-top:20px;">
+                    <div class="dashboard-grid">
+                        <div class="card">
+                            <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">My Groups</h3>
+                            <div style="display:flex; gap:10px; margin-bottom:15px;">
+                                <input type="text" id="new-group-name" placeholder="Group Name" style="flex-grow:1; padding:10px; border-radius:var(--radius-md); border:1px solid var(--border);">
+                                <button class="btn" onclick="createGroup()">Create</button>
+                            </div>
+                            <div id="sup-groups-list"></div>
+                        </div>
+                        <div class="card">
+                            <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:15px;">Assign Master Task</h3>
+                            <form onsubmit="deployTask(event)" style="display:flex; flex-direction:column; gap:10px;">
+                                <input type="text" id="task-title" placeholder="Task Title" required style="padding:10px; border-radius:var(--radius-md); border:1px solid var(--border);">
+                                <textarea id="task-desc" placeholder="Task Description" required rows="2" style="padding:10px; border-radius:var(--radius-md); border:1px solid var(--border); resize:none;"></textarea>
+                                <select id="task-group-target" required class="btn" style="background:var(--bg-white); color:var(--text-main); border:1px solid var(--border); text-align:left;"><option value="">Target Group</option></select>
+                                <button type="submit" class="btn" style="background:var(--secondary)">Deploy Task to Group</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- FLOATING ACTION BUTTON -->
+    <div class="fab-container">
+        <div class="fab-menu">
+            <div class="fab-item" onclick="navTo('tasks')">
+                <span class="fab-label">Start Task</span>
+                <div class="fab-icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>
+            </div>
+            <div class="fab-item" onclick="navTo('files')">
+                <span class="fab-label">Upload File</span>
+                <div class="fab-icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg></div>
+            </div>
+            <div class="fab-item" onclick="navTo('leaves')">
+                <span class="fab-label">Apply Leave</span>
+                <div class="fab-icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg></div>
+            </div>
+        </div>
+        <button class="fab-btn">+</button>
+    </div>
+
+    <!-- MOBILE BOTTOM NAVIGATION -->
+    <nav class="bottom-nav">
+        <a class="nav-mobile-item active" onclick="navTo('dashboard')"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>Home</a>
+        <a class="nav-mobile-item" onclick="navTo('tasks')"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>Tasks</a>
+        <a class="nav-mobile-item" onclick="navTo('attendance')"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>Time</a>
+        <a class="nav-mobile-item" href="/chat"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>Chat</a>
+        <a class="nav-mobile-item" onclick="logout()" style="color:#ef4444;"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>Logout</a>
+    </nav>
+</div>
+
+<script src="/dashboard.js"></script>
+</body>
+</html>
