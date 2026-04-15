@@ -1,8 +1,11 @@
+from datetime import datetime
+import io
 import os
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 from googleapiclient.discovery import build
 from google.oauth2 import service_account
+from googleapiclient.http import MediaIoBaseUpload
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -23,14 +26,14 @@ WORKSHEETS = {
     'Groups': ['GroupID', 'Name', 'SupervisorID'],
     'GroupMembers': ['GroupID', 'InternID'],
     'AttendanceLogs': ['LogID', 'UserID', 'Action', 'Timestamp', 'Latitude', 'Longitude'],
-    'TaskMaster': ['TaskID', 'TaskName', 'Description', 'ExpectedTime'],
+    'TaskMaster': ['TaskID', 'TaskName', 'Description', 'ExpectedTime', 'Notes', 'Subtasks', 'TaskType'],
     'TaskAssignment': ['AssignmentID', 'TaskID', 'AssignedTo', 'AssignedBy', 'Deadline', 'Status'],
     'TaskLogs': ['LogID', 'TaskID', 'UserID', 'StartTime', 'EndTime', 'Duration', 'Status', 'AttemptNo'],
     'Calendar': ['CalendarID', 'TaskID', 'UserID', 'Date', 'StartTime', 'EndTime', 'RecurringType', 'EndDate'],
     'Files': ['FileID', 'UserID', 'TaskID', 'FileName', 'DriveLink', 'Status', 'Comments'],
     'Leaves': ['LeaveID', 'UserID', 'Date', 'Reason', 'Status'],
     'Messages': ['MessageID', 'SenderID', 'ReceiverID', 'GroupID', 'Message', 'Timestamp', 'FileLink'],
-    'Notifications': ['NotificationID', 'Title', 'Message', 'Type', 'TargetRole', 'TargetGroup', 'CreatedBy', 'Timestamp']
+    'Notifications': ['NotificationID', 'Title', 'Message', 'Type', 'TargetRole', 'TargetGroup', 'TargetSupervisorID', 'CreatedBy', 'Timestamp']
 }
 
 def get_gspread_client():
@@ -170,18 +173,21 @@ def upload_file_to_drive(file_obj, filename, user_id, task_id=""):
     """Uploads a file to the defined Google Drive Folder."""
     service = get_drive_client()
     if not service or not DRIVE_FOLDER_ID:
-        # Mock behavior for local testing if IDs missing
         print("Drive client or Folder ID missing. Simulated upload.")
         link = "https://drive.google.com/mock-link"
     else:
-        from googleapiclient.http import MediaIoBaseUpload
-        import io
+        # Detect mimetype
+        ext = filename.split('.')[-1].lower() if '.' in filename else ''
+        mime_map = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'pdf': 'application/pdf', 'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
+        mimetype = mime_map.get(ext, 'application/octet-stream')
         
         file_metadata = {
             'name': filename,
             'parents': [DRIVE_FOLDER_ID]
         }
-        media = MediaIoBaseUpload(io.BytesIO(file_obj.read()), mimetype='application/octet-stream', resumable=True)
+        # Reset file pointer to beginning
+        file_obj.seek(0)
+        media = MediaIoBaseUpload(io.BytesIO(file_obj.read()), mimetype=mimetype, resumable=True)
         file = service.files().create(body=file_metadata, media_body=media, fields='id, webViewLink').execute()
         link = file.get('webViewLink')
 
@@ -196,4 +202,90 @@ def upload_file_to_drive(file_obj, filename, user_id, task_id=""):
         'Comments': f"Uploaded on {datetime.now().strftime('%Y-%m-%d')}"
     })
     return link
+
+def get_detailed_presence():
+    """Calculates granular status for all interns (Status, Current Task, Durations)."""
+    all_users = fetch_many('Users', 'Role', 'Intern')
+    all_attendance = fetch_all('AttendanceLogs')
+    all_task_logs = fetch_all('TaskLogs')
+    all_tasks = fetch_all('TaskMaster')
+    
+    today = datetime.now().strftime('%Y-%m-%d')
+    details = []
+    
+    for user in all_users:
+        u_logs = [l for l in all_attendance if str(l['UserID']) == str(user['UserID']) and l['Timestamp'].startswith(today)]
+        u_logs.sort(key=lambda x: x['Timestamp'])
+        
+        # 1. Presence Status
+        status = 'Not Logged In'
+        if u_logs:
+            last_a = u_logs[-1]['Action']
+            status = 'Clocked In' if last_a in ['Clock In', 'End Break'] else 'On Break' if last_a == 'Start Break' else 'Clocked Out'
+        
+        # 2. Current Task
+        current_task_name = 'None'
+        current_duration = '0s'
+        total_task_duration = 0
+        
+        active_log = next((l for l in all_task_logs if str(l['UserID']) == str(user['UserID']) and l['Status'] == 'Running'), None)
+        if active_log:
+            tm = next((t for t in all_tasks if str(t['TaskID']) == str(active_log['TaskID'])), None)
+            current_task_name = tm['TaskName'] if tm else 'Unknown'
+            
+            # Current session duration
+            start = datetime.strptime(active_log['StartTime'], "%Y-%m-%d %H:%M:%S")
+            diff = datetime.now() - start
+            current_duration = str(diff).split('.')[0]
+            
+            # Lifetime total for this task
+            task_logs = [l for l in all_task_logs if str(l['UserID']) == str(user['UserID']) and str(l['TaskID']) == str(active_log['TaskID'])]
+            total_task_duration = sum(int(l.get('Duration', 0)) for l in task_logs) + diff.total_seconds()
+
+        details.append({
+            'id': user['UserID'],
+            'name': user['Name'],
+            'status': status,
+            'current_task': current_task_name,
+            'current_duration': current_duration,
+            'total_duration': f"{int(total_task_duration//3600)}h {int((total_task_duration%3600)//60)}m"
+        })
+    return details
+
+def upload_profile_photo(file_obj, filename, user_id):
+    """Uploads profile photo and updates the user record."""
+    link = upload_file_to_drive(file_obj, filename, user_id)
+    update_row('Users', 'UserID', user_id, {'ProfilePhoto': link})
+    return link
+
+def get_intern_presence(date_filter=None):
+    """Calculates clocked in/out status for all interns."""
+    all_users = fetch_many('Users', 'Role', 'Intern')
+    all_attendance = fetch_all('AttendanceLogs')
+    
+    today = date_filter or datetime.now().strftime('%Y-%m-%d')
+    presence_list = []
+    
+    for user in all_users:
+        user_logs = [l for l in all_attendance if str(l['UserID']) == str(user['UserID']) and l['Timestamp'].startswith(today)]
+        user_logs.sort(key=lambda x: x['Timestamp'])
+        
+        status = 'Not Logged In'
+        last_action = 'None'
+        if user_logs:
+            last_action = user_logs[-1]['Action']
+            if last_action in ['Clock In', 'End Break']:
+                status = 'Clocked In'
+            elif last_action == 'Start Break':
+                status = 'On Break'
+            elif last_action == 'Clock Out':
+                status = 'Clocked Out'
+        
+        presence_list.append({
+            'id': user['UserID'],
+            'name': user['Name'],
+            'status': status,
+            'last_action': last_action
+        })
+    return presence_list
 
