@@ -5,14 +5,55 @@ import gsheets_db as db
 
 app = Flask(__name__, static_folder='static', static_url_path='')
 
-db.init_db()
-
 def current_time():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+# Global flag for lazy DB init
+_db_initialized = False
+
+def ensure_db():
+    global _db_initialized
+    if not _db_initialized:
+        print("⚡ Lazily initializing database...")
+        try:
+            db.init_db()
+            _db_initialized = True
+        except Exception as e:
+            print(f"⚠️  Database initialization warning: {e}")
+
+@app.before_request
+def before_request():
+    # Only init DB for API calls, ignore static assets for speed
+    if request.path.startswith('/api'):
+        ensure_db()
+
+@app.route('/api/health')
+def health():
+    return jsonify({"status": "ok", "db_synced": _db_initialized}), 200
 
 @app.route('/')
 def index():
     return send_from_directory('static', 'index.html')
+
+@app.route('/api/ping')
+def ping():
+    return jsonify({"status": "alive", "time": current_time()}), 200
+
+def parse_date(ts):
+    if not ts: return None
+    try: return datetime.strptime(ts if ' ' in ts else f"{ts} 00:00:00", "%Y-%m-%d %H:%M:%S")
+    except: return None
+
+def calculate_duration(start, end):
+    s = parse_date(start)
+    e = parse_date(end)
+    if not s or not e: return 0
+    return max(0, (e-s).total_seconds())
+
+def format_sec(sec):
+    h = int(sec // 3600)
+    m = int((sec % 3600) // 60)
+    return f"{h}h {m}m"
 
 @app.route('/dashboard')
 def dashboard():
@@ -98,7 +139,7 @@ def get_current_attendance_status():
     logs.sort(key=lambda x: x['Timestamp'])
     last_log = logs[-1]
     
-    # Map actions to states
+    # Map raw actions to logical states
     status = "Clocked Out"
     if last_log['Action'] in ['Clock In', 'End Break']:
         status = "Clocked In"
@@ -107,16 +148,172 @@ def get_current_attendance_status():
         
     return jsonify({"status": status, "last_action": last_log['Action']}), 200
 
+# NEW DASHBOARD ENDPOINTS
+@app.route('/api/dashboard/stats', methods=['GET'])
+def get_dashboard_stats():
+    user_id = request.args.get('user_id')
+    role = request.args.get('role')
+    today = datetime.now().strftime('%Y-%m-%d')
+    now = datetime.now()
+
+    attendance = db.fetch_many('AttendanceLogs', 'UserID', user_id)
+    assignments = db.fetch_many('TaskAssignment', 'AssignedTo', user_id)
+    
+    # 1. Headline KPIs (Today)
+    today_logs = sorted([l for l in attendance if l['Timestamp'].startswith(today)], key=lambda x: x['Timestamp'])
+    work_sec = 0
+    break_sec = 0
+    
+    start_t = None
+    break_t = None
+    for l in today_logs:
+        if l['Action'] == 'Clock In': start_t = l['Timestamp']
+        elif l['Action'] == 'Start Break': break_t = l['Timestamp']
+        elif l['Action'] == 'End Break' and break_t:
+            break_sec += calculate_duration(break_t, l['Timestamp'])
+            break_t = None
+        elif l['Action'] == 'Clock Out' and start_t:
+            work_sec += calculate_duration(start_t, l['Timestamp'])
+            start_t = None
+    
+    # In-progress sessions
+    if start_t and not break_t:
+        work_sec += calculate_duration(start_t, datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+    if break_t:
+        break_sec += calculate_duration(break_t, datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+
+    # 2. Overdue Tasks
+    overdue = 0
+    for a in assignments:
+        if a['Status'] != 'Completed' and a['Deadline']:
+            try:
+                dl = datetime.strptime(a['Deadline'], "%Y-%m-%d")
+                if dl < now: overdue += 1
+            except: pass
+
+    # 3. Lifetime stats (for the "Total Hours" KPI)
+    total_work_sec = 0
+    # Simplification: summing durations from all previous clock-outs
+    # (A full re-calculation across all days would be more accurate but let's take current logic)
+    # Re-use report logic for accuracy
+    
+    return jsonify({
+        "today_work": format_sec(work_sec),
+        "today_break": format_sec(break_sec),
+        "today_total": format_sec(work_sec + break_sec),
+        "overdue_count": overdue
+    }), 200
+
+@app.route('/api/dashboard/day-drilldown', methods=['GET'])
+def get_day_drilldown():
+    user_id = request.args.get('user_id')
+    date = request.args.get('date')
+    
+    attendance = db.fetch_many('AttendanceLogs', 'UserID', user_id)
+    day_att = sorted([l for l in attendance if l['Timestamp'].startswith(date)], key=lambda x: x['Timestamp'])
+    
+    att_detail = []
+    start_t = None
+    break_t = None
+    
+    for l in day_att:
+        if l['Action'] == 'Clock In': start_t = l['Timestamp']
+        elif l['Action'] == 'Clock Out' and start_t:
+            att_detail.append({"type": "Clock Session", "start": start_t.split(' ')[1], "end": l['Timestamp'].split(' ')[1], "dur": format_sec(calculate_duration(start_t, l['Timestamp']))})
+            start_t = None
+        elif l['Action'] == 'Start Break': break_t = l['Timestamp']
+        elif l['Action'] == 'End Break' and break_t:
+            att_detail.append({"type": "Break", "start": break_t.split(' ')[1], "end": l['Timestamp'].split(' ')[1], "dur": format_sec(calculate_duration(break_t, l['Timestamp']))})
+            break_t = None
+
+    task_logs = db.fetch_many('TaskLogs', 'UserID', user_id)
+    masters = db.fetch_all('TaskMaster')
+    day_tasks = [l for l in task_logs if l['StartTime'].startswith(date)]
+    
+    task_detail = []
+    for l in day_tasks:
+        tm = next((t for t in masters if str(t['TaskID']) == str(l['TaskID'])), {"TaskName": "Unknown"})
+        task_detail.append({
+            "title": tm['TaskName'],
+            "start": l['StartTime'].split(' ')[1],
+            "end": l['EndTime'].split(' ')[1] if l['EndTime'] else "Running",
+            "dur": format_sec(float(l['Duration'] or 0))
+        })
+        
+    return jsonify({"attendance": att_detail, "tasks": task_detail}), 200
+
+# --- Hierarchy Support ---
+ROLE_RANKS = {
+    'CEO': 3,
+    'Admin': 3,
+    'Manager': 2,
+    'Supervisor': 1, # Linked to Team Lead
+    'Team Lead': 1,
+    'Intern': 0,
+    'Worker': 0
+}
+
+def can_manage(manager_role, target_role):
+    return ROLE_RANKS.get(manager_role, 0) > ROLE_RANKS.get(target_role, 0)
+
+@app.route('/api/admin/presence-registry', methods=['GET'])
+def get_presence_registry():
+    viewer_id = request.args.get('user_id')
+    viewer_role = request.args.get('role', 'Intern')
+    
+    # Use hierarchically filtered presence list
+    presence_data = db.get_intern_presence(viewer_id=viewer_id)
+    
+    # Fetch all users/leaves once for additional details
+    all_users = {str(u['UserID']): u for u in db.fetch_all('Users')}
+    today = datetime.now().strftime('%Y-%m-%d')
+    all_leaves = db.fetch_all('Leaves')
+    all_attendance = db.fetch_all('AttendanceLogs')
+    
+    logged = []
+    not_logged = []
+    on_leave = []
+    
+    for p in presence_data:
+        uid = str(p['id'])
+        user_info = all_users.get(uid, {})
+        
+        # Check Leave
+        u_leave = next((l for l in all_leaves if str(l['UserID']) == uid and l['Date'] == today and l['Status'] == 'Approved'), None)
+        
+        if u_leave:
+            on_leave.append({"id": uid, "name": p['name'], "reason": u_leave['Reason']})
+        elif p['status'] != 'Not Logged In':
+            logged.append({"id": uid, "name": p['name'], "status": p['status'], "last_action": p['last_action']})
+        else:
+            not_logged.append({"id": uid, "name": p['name']})
+
+    return jsonify({"logged": logged, "not_logged": not_logged, "on_leave": on_leave, "count": len(logged)}), 200
+
 @app.route('/api/pending-users', methods=['GET'])
 def pending_users():
-    if request.args.get('role') not in ['Admin', 'Supervisor']: return jsonify({"error": "Unauthorized"}), 403
-    users = [{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier'], "role": u['Role'], "status": u['Status']} for u in db.fetch_many('Users', 'Status', 'Pending')]
+    viewer_role = request.args.get('role')
+    viewer_id = request.args.get('user_id')
+    if ROLE_RANKS.get(viewer_role, 0) < 1: return jsonify({"error": "Unauthorized"}), 403
+    
+    all_pending = db.fetch_many('Users', 'Status', 'Pending')
+    
+    # Hierarchy filter: CEOs see all, others only see those they can manage based on chain
+    if viewer_role in ['CEO', 'Admin']:
+        filtered = all_pending
+    else:
+        subs = db.get_all_subordinates_recursive(viewer_id)
+        filtered = [u for u in all_pending if str(u['UserID']) in subs]
+        
+    users = [{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier'], "role": u['Role'], "status": u['Status']} for u in filtered]
     return jsonify(users), 200
 
 @app.route('/api/users/<user_id>/status', methods=['POST'])
 def update_status(user_id):
     data = request.get_json()
-    if data.get('role') not in ['Admin', 'Supervisor']: return jsonify({"error": "Unauthorized"}), 403
+    viewer_role = data.get('role')
+    if ROLE_RANKS.get(viewer_role, 0) < 1: return jsonify({"error": "Unauthorized"}), 403
+    
     if db.update_row('Users', 'UserID', user_id, {'Status': data.get('status')}): return jsonify({"message": "OK"}), 200
     return jsonify({"error": "User not found"}), 404
 
@@ -124,10 +321,19 @@ def update_status(user_id):
 @app.route('/api/admin/interns/bulk-action', methods=['POST'])
 def bulk_action_interns():
     data = request.get_json()
-    if data.get('admin_role') != 'Admin': return jsonify({"error": "Unauthorized"}), 403
+    viewer_role = data.get('admin_role')
+    viewer_id = data.get('user_id') # Added for hierarchy verification
+    if ROLE_RANKS.get(viewer_role, 0) < 1: return jsonify({"error": "Unauthorized"}), 403
+    
     intern_ids = data.get('intern_ids', [])
     action = data.get('action')
     
+    # Verify all targets are subordinates unless CEO
+    if viewer_role not in ['CEO', 'Admin']:
+        subs = db.get_all_subordinates_recursive(viewer_id)
+        if any(str(i_id) not in subs for i_id in intern_ids):
+            return jsonify({"error": "You can only manage your own subordinates"}), 403
+            
     if action == 'assign_supervisor':
         sup_id = data.get('supervisor_id')
         for i_id in intern_ids:
@@ -145,51 +351,103 @@ def bulk_action_interns():
 
 @app.route('/api/admin/supervisors', methods=['POST', 'GET'])
 def manage_supervisors():
+    viewer_role = request.args.get('role') if request.method == 'GET' else request.get_json().get('admin_role')
+    viewer_id = request.args.get('user_id') if request.method == 'GET' else request.get_json().get('user_id')
+    
     if request.method == 'POST':
         data = request.get_json()
-        if data.get('admin_role') != 'Admin': return jsonify({"error": "Unauthorized"}), 403
+        target_role = data.get('role', 'Team Lead')
+        if not can_manage(viewer_role, target_role): return jsonify({"error": "Unauthorized to create this role"}), 403
+        
         if db.fetch_one('Users', 'Identifier', data.get('identifier')): return jsonify({"error": "User already exists"}), 409
         db.insert_row('Users', {
-            'UserID': db.generate_id('Users', 'UserID'), 'Name': data.get('name', 'Supervisor'), 'Identifier': data.get('identifier'),
-            'Password': data.get('password'), 'Role': 'Supervisor', 'Status': 'Approved', 'SupervisorID': ''
+            'UserID': db.generate_id('Users', 'UserID'), 'Name': data.get('name', 'Staff'), 'Identifier': data.get('identifier'),
+            'Password': data.get('password'), 'Role': target_role, 'Status': 'Approved', 'SupervisorID': viewer_id
         })
-        return jsonify({"message": "Supervisor created"}), 201
+        return jsonify({"message": f"{target_role} created"}), 201
     
-    # GET: Return all supervisors
-    sups = [{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier']} for u in db.fetch_many('Users', 'Role', 'Supervisor')]
-    return jsonify(sups), 200
+    # GET: Return supervisors in hierarchy
+    all_users = db.fetch_all('Users')
+    if viewer_role in ['CEO', 'Admin']:
+        sups = [u for u in all_users if ROLE_RANKS.get(u['Role'], 0) > 0]
+    else:
+        subs = db.get_all_subordinates_recursive(viewer_id)
+        sups = [u for u in all_users if str(u['UserID']) in subs and ROLE_RANKS.get(u['Role'], 0) > 0]
+        
+    return jsonify([{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier'], "role": u['Role']} for u in sups]), 200
 
 @app.route('/api/admin/roster', methods=['GET'])
 def get_roster():
-    if request.args.get('role') != 'Admin': return jsonify({"error": "Unauthorized"}), 403
-    supervisors = [{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier']} for u in db.fetch_many('Users', 'Role', 'Supervisor') if u['Status'] == 'Approved']
-    interns = [{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier'], "supervisor_id": u['SupervisorID']} for u in db.fetch_many('Users', 'Role', 'Intern') if u['Status'] == 'Approved']
-    return jsonify({"supervisors": supervisors, "interns": interns}), 200
+    viewer_role = request.args.get('role')
+    viewer_id = request.args.get('user_id')
+    if ROLE_RANKS.get(viewer_role, 0) < 1: return jsonify({"error": "Unauthorized"}), 403
+    
+    all_users = db.fetch_all('Users')
+    if viewer_role in ['CEO', 'Admin']:
+        interns = [u for u in all_users if u['Role'] in ['Intern', 'Worker'] and u['Status'] == 'Approved']
+        supervisors = [u for u in all_users if ROLE_RANKS.get(u['Role'], 0) > 0]
+    else:
+        subs = db.get_all_subordinates_recursive(viewer_id)
+        interns = [u for u in all_users if str(u['UserID']) in subs and u['Role'] in ['Intern', 'Worker'] and u['Status'] == 'Approved']
+        supervisors = [u for u in all_users if str(u['UserID']) in subs and ROLE_RANKS.get(u['Role'], 0) > 0]
+        
+    return jsonify({
+        "supervisors": [{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier'], "role": u['Role']} for u in supervisors], 
+        "interns": [{"id": u['UserID'], "name": u['Name'], "identifier": u['Identifier'], "supervisor_id": u['SupervisorID']} for u in interns]
+    }), 200
 
 # === 3. Reports & Analytics ===
 @app.route('/api/admin/reports', methods=['GET'])
 def get_reports():
-    role = request.args.get('role')
-    user_id = request.args.get('user_id') # Admin/Supervisor ID
-    target_intern_id = request.args.get('intern_id') # For drilldown
+    viewer_role = request.args.get('role')
+    viewer_id = request.args.get('user_id')
+    target_intern_id = request.args.get('intern_id') 
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
 
-    if role not in ['Admin', 'Supervisor']: return jsonify({"error": "Unauthorized"}), 403
-
+    if ROLE_RANKS.get(viewer_role, -1) == -1: return jsonify({"error": "Unauthorized"}), 403
+    
+    # Data Fetching
     all_users = db.fetch_all('Users')
-    interns = [u for u in all_users if u['Role'] == 'Intern' and u['Status'] == 'Approved']
     
-    # Filter interns for supervisors
-    if role == 'Supervisor':
-        interns = [u for u in interns if str(u.get('SupervisorID')) == str(user_id)]
+    # 1. Determine Scope
+    if viewer_role in ['CEO', 'Admin']:
+        scope_ids = [str(u['UserID']) for u in all_users]
+    elif viewer_role in ['Intern', 'Worker']:
+        scope_ids = [str(viewer_id)]
+    else:
+        # Manager or Team Lead
+        subs = db.get_all_subordinates_recursive(viewer_id)
+        scope_ids = [str(viewer_id)] + subs
+
+    interns = [u for u in all_users if u['Role'] in ['Intern', 'Worker'] and u['Status'] == 'Approved' and str(u['UserID']) in scope_ids]
+    supervisors = [u for u in all_users if ROLE_RANKS.get(u['Role'], 0) > 0 and str(u['UserID']) in scope_ids]
     
-    intern_ids = [str(u['UserID']) for u in interns]
-    
-    # Global Metrics
+    # If drilling down, verify target is in scope
+    if target_intern_id and str(target_intern_id) not in scope_ids:
+        return jsonify({"error": "Access Denied to this user"}), 403
+
+    attendance_logs = db.fetch_all('AttendanceLogs')
+    task_logs = db.fetch_all('TaskLogs')
+    task_assignments = db.fetch_all('TaskAssignment')
+    leaves = db.fetch_all('Leaves')
+
+    # NEW: Supervisor Metrics for those in scope
+    sup_metrics = []
+    for s in supervisors:
+        s_id = str(s['UserID'])
+        s_interns = [u for u in all_users if str(u.get('SupervisorID')) == s_id]
+        s_works = 0
+        s_pending = 0
+        for i in s_interns:
+            s_works += len([a for a in task_assignments if str(a['AssignedTo']) == str(i['UserID']) and a['Status'] == 'Completed'])
+            s_pending += len([a for a in task_assignments if str(a['AssignedTo']) == str(i['UserID']) and a['Status'] != 'Completed'])
+        sup_metrics.append({"name": s['Name'], "role": s['Role'], "intern_count": len(s_interns), "works_completed": s_works, "pending_works": s_pending})
+
     report = {
         "total_interns": len(interns),
-        "total_supervisors": len([u for u in all_users if u['Role'] == 'Supervisor']),
+        "total_supervisors": len(supervisors),
+        "supervisor_breakdown": sup_metrics,
         "working_days": 0,
         "total_hours": 0,
         "break_hours": 0,
@@ -197,13 +455,6 @@ def get_reports():
         "intern_list": []
     }
 
-    # Data Fetching
-    attendance_logs = db.fetch_all('AttendanceLogs')
-    task_logs = db.fetch_all('TaskLogs')
-    task_assignments = db.fetch_all('TaskAssignment')
-    leaves = db.fetch_all('Leaves')
-
-    # Filtering data by date and intern context
     def in_range(ts):
         if not ts: return True
         dt = ts.split(' ')[0]
@@ -231,8 +482,6 @@ def get_reports():
         u_worked_sec = 0
         u_break_sec = 0
         
-        # Simple session calculation: Clock In -> Clock Out
-        # And Break logic
         day_sessions = {}
         for l in u_logs:
             d = l['Timestamp'].split(' ')[0]
@@ -267,6 +516,7 @@ def get_reports():
             "working_days": u_days,
             "worked_hrs": round(u_worked_sec / 3600, 1), 
             "break_hrs": round(u_break_sec / 3600, 1),
+            "total_hrs": round((u_worked_sec + u_break_sec) / 3600, 1),
             "leaves": u_leaves,
             "tasks_done": len(u_tasks)
         })
@@ -274,35 +524,51 @@ def get_reports():
     # 2. Leaves
     report["total_leaves"] = len([l for l in leaves if str(l['UserID']) in intern_ids and in_range(l['Date']) and l['Status'] == 'Approved'])
 
-    # 3. Drilldown Logic
+    # 3. Drilldown Logic (Improved for Popup)
     if target_intern_id:
-        drill = { "attendance": [], "tasks": [] }
-        # Detailed Attendance
+        drill = []
         u_logs = sorted(user_attendance_map.get(target_intern_id, []), key=lambda x: x['Timestamp'])
         day_sessions = {}
+        
+        # Group attendance by day
         for l in u_logs:
             d = l['Timestamp'].split(' ')[0]
-            if d not in day_sessions: day_sessions[d] = {"in": "-", "out": "-", "total": 0}
-            if l['Action'] == 'Clock In': day_sessions[d]["in"] = l['Timestamp'].split(' ')[1]
-            elif l['Action'] == 'Clock Out': 
-                day_sessions[d]["out"] = l['Timestamp'].split(' ')[1]
-                # find start
-                start = next((x['Timestamp'] for x in u_logs if x['Timestamp'].startswith(d) and x['Action'] == 'Clock In'), None)
-                if start: day_sessions[d]["total"] = round(calculate_duration(start, l['Timestamp']) / 3600, 1)
+            if d not in day_sessions: day_sessions[d] = {"work_sec": 0, "break_sec": 0, "logs": []}
+            day_sessions[d]["logs"].append(l)
+
+        for d, data in day_sessions.items():
+            s_time, b_start = None, None
+            for l in data["logs"]:
+                if l['Action'] == 'Clock In': s_time = l['Timestamp']
+                elif l['Action'] == 'Start Break': b_start = l['Timestamp']
+                elif l['Action'] == 'End Break' and b_start:
+                    data["break_sec"] += calculate_duration(b_start, l['Timestamp'])
+                    b_start = None
+                elif l['Action'] == 'Clock Out' and s_time:
+                    data["work_sec"] += calculate_duration(s_time, l['Timestamp'])
+                    s_time = None
+            
+            # Tasks on this day
+            day_tasks = []
+            u_assignments = [a for a in task_assignments if str(a['AssignedTo']) == target_intern_id]
+            for a in u_assignments:
+                # Check if task has any activity logs on this day
+                t_logs = [tl for tl in task_logs if str(tl['TaskID']) == str(a['TaskID']) and str(tl['UserID']) == target_intern_id and tl['Timestamp'].startswith(d)]
+                if t_logs:
+                    tm = db.fetch_one('TaskMaster', 'TaskID', str(a['TaskID']))
+                    dur = sum(int(tl.get('Duration', 0)) for tl in t_logs)
+                    day_tasks.append({"title": tm['TaskName'], "duration": round(dur / 3600, 2)})
+
+            drill.append({
+                "date": d,
+                "work_hrs": round(data["work_sec"] / 3600, 2),
+                "break_hrs": round(data["break_sec"] / 3600, 2),
+                "total_hrs": round((data["work_sec"] + data["break_sec"]) / 3600, 2),
+                "tasks": day_tasks
+            })
         
-        for d, vals in day_sessions.items():
-            drill["attendance"].append({"date": d, "in": vals["in"], "out": vals["out"], "total": vals["total"]})
-        
-        # Detailed Tasks
-        u_tasks = [a for a in task_assignments if str(a['AssignedTo']) == target_intern_id]
-        for a in u_tasks:
-            tm = db.fetch_one('TaskMaster', 'TaskID', str(a['TaskID']))
-            if tm:
-                # Sum duration from logs
-                dur = sum(int(l.get('Duration', 0)) for l in task_logs if str(l['TaskID']) == str(a['TaskID']) and str(l['UserID']) == target_intern_id)
-                drill["tasks"].append({"title": tm['TaskName'], "status": a['Status'], "duration": round(dur / 3600, 1)})
-        
-        report["drilldown"] = drill
+        # Sort Ascending by Date
+        report["drilldown"] = sorted(drill, key=lambda x: x['date'])
 
     return jsonify(report), 200
 
@@ -575,17 +841,46 @@ def get_chat_contacts():
     user = db.fetch_one('Users', 'UserID', user_id)
     if not user: return jsonify([]), 404
     
-    # Simple logic: users can talk to their group members and their supervisor/interns
-    contacts = []
-    if user['Role'] == 'Intern':
-        sup = db.fetch_one('Users', 'UserID', user['SupervisorID'])
-        if sup: contacts.append({"id": sup['UserID'], "name": sup['Name'], "type": "user", "avatar": sup['Name'][:2].upper()})
-    elif user['Role'] == 'Supervisor':
-        interns = db.fetch_many('Users', 'SupervisorID', user_id)
-        for i in interns: contacts.append({"id": i['UserID'], "name": i['Name'], "type": "user", "avatar": i['Name'][:2].upper()})
+    contacts_map = {} # Use dict to deduplicate by ID
+    all_users = db.fetch_all('Users')
     
-    # Add groups
-    groups = db.fetch_many('Groups', 'SupervisorID', user['SupervisorID'] if user['Role']=='Intern' else user_id)
+    # 1. Immediate Supervisor
+    if user.get('SupervisorID'):
+        sup = next((u for u in all_users if str(u['UserID']) == str(user['SupervisorID'])), None)
+        if sup:
+            contacts_map[str(sup['UserID'])] = {"id": sup['UserID'], "name": sup['Name'], "role": sup['Role'], "type": "user", "avatar": sup['Name'][:2].upper()}
+    
+    # 2. Direct Reports
+    reports = [u for u in all_users if str(u.get('SupervisorID')) == str(user_id)]
+    for r in reports:
+        contacts_map[str(r['UserID'])] = {"id": r['UserID'], "name": r['Name'], "role": r['Role'], "type": "user", "avatar": r['Name'][:2].upper()}
+        
+    # 3. Peers (sharing same supervisor)
+    if user.get('SupervisorID'):
+        peers = [u for u in all_users if str(u.get('SupervisorID')) == str(user['SupervisorID']) and str(u['UserID']) != str(user_id)]
+        for p in peers:
+            contacts_map[str(p['UserID'])] = {"id": p['UserID'], "name": p['Name'], "role": p['Role'], "type": "user", "avatar": p['Name'][:2].upper()}
+
+    # 4. Special cases for CEO / Admin
+    if user['Role'] in ['CEO', 'Admin']:
+        # See all Managers
+        managers = [u for u in all_users if u['Role'] == 'Manager' and str(u['UserID']) != str(user_id)]
+        for m in managers:
+            contacts_map[str(m['UserID'])] = {"id": m['UserID'], "name": m['Name'], "role": m['Role'], "type": "user", "avatar": m['Name'][:2].upper()}
+
+    contacts = list(contacts_map.values())
+    
+    # 5. Add groups
+    # Interns see groups they are in, Supervisors see groups they manage
+    groups = []
+    if user['Role'] in ['Intern', 'Worker', 'Team Lead']:
+        memberships = db.fetch_many('GroupMembers', 'InternID', user_id)
+        for m in memberships:
+            g = db.fetch_one('Groups', 'GroupID', m['GroupID'])
+            if g: groups.append(g)
+    else:
+        groups = db.fetch_many('Groups', 'SupervisorID', user_id)
+        
     for g in groups:
         contacts.append({"id": f"g{g['GroupID']}", "name": g['Name'], "type": "group", "avatar": g['Name'][:2].upper()})
     
@@ -611,11 +906,18 @@ def chat_messages():
     rid = request.args.get('other_id')
     gid = request.args.get('group_id')
     all_msgs = db.fetch_all('Messages')
+    all_users = db.fetch_all('Users')
+    user_names = {str(u['UserID']): u['Name'] for u in all_users}
+
     if gid:
         filtered = [m for m in all_msgs if str(m.get('GroupID')) == str(gid)]
     else:
         filtered = [m for m in all_msgs if (str(m.get('SenderID')) == str(sid) and str(m.get('ReceiverID')) == str(rid)) or (str(m.get('SenderID')) == str(rid) and str(m.get('ReceiverID')) == str(sid))]
     
+    # Attach names
+    for m in filtered:
+        m['SenderName'] = user_names.get(str(m.get('SenderID')), 'Unknown')
+
     return jsonify(filtered), 200
 
 # === 10. Notifications ===
@@ -656,9 +958,23 @@ def manage_notifications():
     return jsonify(filtered[::-1]), 200
 
 if __name__ == '__main__':
-    port = int(os.environ.get("PORT", 3000))
-    app.run(debug=True, host='0.0.0.0', port=port)
-
-if __name__ == '__main__':
-    port = int(os.environ.get("PORT", 3000))
-    app.run(debug=True, host='0.0.0.0', port=port)
+    # Port Fallback Logic
+    primary_port = int(os.environ.get("PORT", 3000))
+    ports = [primary_port, 8080, 8000]
+    started = False
+    
+    for p in ports:
+        if started: break
+        try:
+            # Shift to Universal Interface (0.0.0.0) for both IPv4/IPv6 compatibility
+            print(f"🚀 Launching Server: http://0.0.0.0:{p}")
+            app.run(debug=True, host='0.0.0.0', port=p, use_reloader=False)
+            started = True
+        except Exception as e:
+            error_msg = f"❌ Port {p} failed: {e}\n"
+            print(error_msg)
+            with open("app_startup.log", "a") as f:
+                f.write(f"[{datetime.now()}] {error_msg}\n")
+    
+    if not started:
+        print("🛑 CRITICAL: Could not bind to any standard port.")

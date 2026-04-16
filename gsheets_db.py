@@ -52,9 +52,13 @@ def get_drive_client():
 
 def init_db():
     """Initializes the worksheets if they do not exist."""
+    print(f"🔍 DEBUG: Creds File Path: {os.path.abspath(CREDENTIALS_FILE)}")
+    print(f"🔍 DEBUG: SHEET_ID defined: {'Yes' if SHEET_ID else 'No'}")
+    
     client = get_gspread_client()
     if not client or not SHEET_ID:
-        print("Sheets API Client or SHEET_ID not configured.")
+        print("❌ ERROR: Sheets API Client or SHEET_ID not configured.")
+        print("Please check your .env file and ensure credentials.json exists.")
         return
         
     try:
@@ -203,9 +207,38 @@ def upload_file_to_drive(file_obj, filename, user_id, task_id=""):
     })
     return link
 
-def get_detailed_presence():
-    """Calculates granular status for all interns (Status, Current Task, Durations)."""
-    all_users = fetch_many('Users', 'Role', 'Intern')
+    return details
+
+def get_all_subordinates_recursive(user_id):
+    """Recursively fetches all UserIDs under a specific user in the hierarchy."""
+    all_users = fetch_all('Users')
+    subordinates = []
+    
+    def find_subs(uid):
+        direct = [str(u['UserID']) for u in all_users if str(u.get('SupervisorID', '')) == str(uid)]
+        for d_id in direct:
+            if d_id not in subordinates:
+                subordinates.append(d_id)
+                find_subs(d_id)
+    
+    find_subs(user_id)
+    return subordinates
+
+def get_detailed_presence(viewer_id=None):
+    """Calculates granular status for subordinates of the viewer (or all if CEO)."""
+    all_users = fetch_all('Users')
+    
+    # Hierarchy Filter
+    if viewer_id:
+        viewer = next((u for u in all_users if str(u['UserID']) == str(viewer_id)), None)
+        if viewer and viewer['Role'] != 'CEO' and viewer['Role'] != 'Admin':
+            subs = get_all_subordinates_recursive(viewer_id)
+            target_users = [u for u in all_users if str(u['UserID']) in subs and u['Role'] == 'Intern']
+        else:
+            target_users = [u for u in all_users if u['Role'] == 'Intern']
+    else:
+        target_users = [u for u in all_users if u['Role'] == 'Intern']
+
     all_attendance = fetch_all('AttendanceLogs')
     all_task_logs = fetch_all('TaskLogs')
     all_tasks = fetch_all('TaskMaster')
@@ -213,17 +246,15 @@ def get_detailed_presence():
     today = datetime.now().strftime('%Y-%m-%d')
     details = []
     
-    for user in all_users:
+    for user in target_users:
         u_logs = [l for l in all_attendance if str(l['UserID']) == str(user['UserID']) and l['Timestamp'].startswith(today)]
         u_logs.sort(key=lambda x: x['Timestamp'])
         
-        # 1. Presence Status
         status = 'Not Logged In'
         if u_logs:
             last_a = u_logs[-1]['Action']
             status = 'Clocked In' if last_a in ['Clock In', 'End Break'] else 'On Break' if last_a == 'Start Break' else 'Clocked Out'
         
-        # 2. Current Task
         current_task_name = 'None'
         current_duration = '0s'
         total_task_duration = 0
@@ -232,13 +263,9 @@ def get_detailed_presence():
         if active_log:
             tm = next((t for t in all_tasks if str(t['TaskID']) == str(active_log['TaskID'])), None)
             current_task_name = tm['TaskName'] if tm else 'Unknown'
-            
-            # Current session duration
             start = datetime.strptime(active_log['StartTime'], "%Y-%m-%d %H:%M:%S")
             diff = datetime.now() - start
             current_duration = str(diff).split('.')[0]
-            
-            # Lifetime total for this task
             task_logs = [l for l in all_task_logs if str(l['UserID']) == str(user['UserID']) and str(l['TaskID']) == str(active_log['TaskID'])]
             total_task_duration = sum(int(l.get('Duration', 0)) for l in task_logs) + diff.total_seconds()
 
@@ -252,21 +279,25 @@ def get_detailed_presence():
         })
     return details
 
-def upload_profile_photo(file_obj, filename, user_id):
-    """Uploads profile photo and updates the user record."""
-    link = upload_file_to_drive(file_obj, filename, user_id)
-    update_row('Users', 'UserID', user_id, {'ProfilePhoto': link})
-    return link
-
-def get_intern_presence(date_filter=None):
-    """Calculates clocked in/out status for all interns."""
-    all_users = fetch_many('Users', 'Role', 'Intern')
-    all_attendance = fetch_all('AttendanceLogs')
+def get_intern_presence(viewer_id=None, date_filter=None):
+    """Calculates clocked in/out status for subordinates."""
+    all_users = fetch_all('Users')
     
+    if viewer_id:
+        viewer = next((u for u in all_users if str(u['UserID']) == str(viewer_id)), None)
+        if viewer and viewer['Role'] != 'CEO' and viewer['Role'] != 'Admin':
+            subs = get_all_subordinates_recursive(viewer_id)
+            target_users = [u for u in all_users if str(u['UserID']) in subs and u['Role'] == 'Intern']
+        else:
+            target_users = [u for u in all_users if u['Role'] == 'Intern']
+    else:
+        target_users = [u for u in all_users if u['Role'] == 'Intern']
+
+    all_attendance = fetch_all('AttendanceLogs')
     today = date_filter or datetime.now().strftime('%Y-%m-%d')
     presence_list = []
     
-    for user in all_users:
+    for user in target_users:
         user_logs = [l for l in all_attendance if str(l['UserID']) == str(user['UserID']) and l['Timestamp'].startswith(today)]
         user_logs.sort(key=lambda x: x['Timestamp'])
         

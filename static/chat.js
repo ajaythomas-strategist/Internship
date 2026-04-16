@@ -97,6 +97,12 @@ async function renderMessages() {
             const wrapper = document.createElement('div');
             wrapper.className = `message-wrapper ${isMe ? 'sent' : 'received'}`;
             
+            // Show sender name in group chat
+            let senderNameHtml = '';
+            if (isGroupChat && !isMe) {
+                senderNameHtml = `<div class="sender-name" style="font-size:0.7rem; color:var(--text-muted); margin-bottom:2px; margin-left:12px;">${m.SenderName || 'Member'}</div>`;
+            }
+
             let fileHtml = '';
             if (m.FileLink) {
                 fileHtml = `
@@ -110,6 +116,7 @@ async function renderMessages() {
             }
 
             wrapper.innerHTML = `
+                ${senderNameHtml}
                 ${fileHtml}
                 <div class="bubble">${m.Message}</div>
                 <div class="timestamp">${m.Timestamp}</div>

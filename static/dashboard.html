@@ -61,8 +61,8 @@
             
             <!-- MODULE: DASHBOARD -->
             <div id="module-dashboard" class="module-view active">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 20px;">
-                    <h2 class="section-title" style="margin:0;">Dashboard Overview</h2>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 25px;">
+                    <h2 class="section-title" style="margin:0;">Main Dashboard</h2>
                     <div id="quick-attendance" class="card" style="padding:15px; border:1px solid var(--primary); display:flex; align-items:center; gap:15px; background:rgba(37,99,235,0.05);">
                         <div style="font-weight:600; font-size:0.9rem;">Current Status: <span id="top-attendance-status" style="color:var(--primary);">Clocked Out</span></div>
                         <div id="attendance-controls-quick" style="display:flex; gap:10px;">
@@ -71,37 +71,135 @@
                     </div>
                 </div>
                 
-                <div class="kpi-grid">
-                    <div class="kpi-card">
-                        <div class="kpi-icon blue"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>
-                        <div class="kpi-text"><h4>Today Work Hours</h4><h2>0h 0m</h2></div>
+                <!-- 0. ADMIN APPROVALS (CONDITIONAL) -->
+                <div id="dash-approvals-section" class="card" style="display:none; margin-bottom:30px; border-left:4px solid var(--accent); background:rgba(236,72,153,0.03);">
+                    <div class="card-header">
+                        <h3 style="margin:0; font-size:1.1rem; font-weight:700; color:var(--accent);">Pending Registration Approvals</h3>
+                        <span id="dash-pending-count" class="badge" style="position:static; padding:5px 10px;">0</span>
                     </div>
-                    <div class="kpi-card">
-                        <div class="kpi-icon purple"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg></div>
-                        <div class="kpi-text"><h4>Active Task</h4><h2 id="top-active-task-name">None</h2></div>
-                    </div>
-                    <div class="kpi-card" id="kpi-presence" style="display:none; cursor:pointer;" onclick="openPresenceModal()">
-                        <div class="kpi-icon red"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 00-3-3.87m-4-12a4 4 0 010 7.75"></path></svg></div>
-                        <div class="kpi-text"><h4>Interns Logged</h4><h2 id="logged-count">0</h2></div>
+                    <div style="overflow-x:auto;">
+                        <table style="width:100%;">
+                            <thead><tr><th>Name</th><th>Identifier</th><th>Role</th><th>Action</th></tr></thead>
+                            <tbody id="dash-pending-body"></tbody>
+                        </table>
                     </div>
                 </div>
 
-                <div class="dashboard-grid">
-                    <div class="card">
-                        <div class="card-header">
-                            <h3 style="font-size:1.1rem; font-weight:600;">Due Next 5 Days (Regular Tasks)</h3>
-                            <button class="btn" style="padding: 5px 10px; font-size:0.8rem;" onclick="navTo('tasks')">View All</button>
+                <!-- 1. HEADLINE KPIs (TODAY) -->
+                <div class="kpi-grid" style="margin-bottom:30px;">
+                    <div class="kpi-card">
+                        <div class="kpi-icon blue"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>
+                        <div class="kpi-text"><h4>Workhours</h4><h2 id="kpi-dash-work">0h 0m</h2></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon orange"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg></div>
+                        <div class="kpi-text"><h4>Break hours</h4><h2 id="kpi-dash-break">0h 0m</h2></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon purple"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg></div>
+                        <div class="kpi-text"><h4>Total Hours</h4><h2 id="kpi-dash-total">0h 0m</h2></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon red"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>
+                        <div class="kpi-text"><h4>Overdue Tasks</h4><h2 id="kpi-dash-overdue" style="color:#ef4444;">0</h2></div>
+                    </div>
+                </div>
+
+                <!-- 2. TASK QUEUES (INTEGRATED) -->
+                <div class="card" style="margin-bottom:30px;">
+                    <div class="card-header">
+                        <h3 style="margin:0; font-size:1.1rem; font-weight:700;">Tasks</h3>
+                        <div style="display:flex; gap:10px;">
+                            <span class="status-pill status-danger" style="font-size:0.65rem;">Overdue</span>
+                            <span class="status-pill status-warning" style="font-size:0.65rem;">Office</span>
+                            <span class="status-pill status-success" style="font-size:0.65rem;">Priority</span>
+                            <button class="btn" style="padding: 5px 12px; font-size:0.8rem; margin-left:10px;" onclick="navTo('tasks')">View All</button>
                         </div>
-                        <table id="dash-priority-tasks">
-                            <thead><tr><th>Task</th><th>Deadline</th><th>Action</th></tr></thead>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table id="dash-integrated-tasks" style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th>Work Item</th>
+                                    <th>Category</th>
+                                    <th>Deadline</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
                             <tbody></tbody>
                         </table>
                     </div>
-                    
-                    <div class="card">
-                        <div class="card-header"><h3 style="font-size:1.1rem; font-weight:600;">Office Work Queue</h3></div>
-                        <table id="dash-office-tasks">
-                            <thead><tr><th>Service</th><th>Assigned Time</th><th>Status</th></tr></thead>
+                </div>
+
+                <!-- 3. ADMIN/SUP PRESENCE REGISTRY -->
+                <div id="admin-presence-registry" class="card" style="display:none; margin-bottom:30px; border-top:4px solid var(--primary);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                        <h3 style="margin:0; font-size:1.1rem; font-weight:700;">Interns Status</h3>
+                        <div id="reg-count-badge" style="padding:4px 12px; background:rgba(37,99,235,0.1); color:var(--primary); font-weight:700; border-radius:20px; font-size:0.85rem;">0 Logged</div>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table id="presence-registry-table" style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th>Intern Name</th>
+                                    <th>Current Status</th>
+                                    <th>Last Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 4. USER PERFORMANCE REPORTS (DATE FILTERED) -->
+                <div class="card" style="margin-bottom:30px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:15px;">
+                        <h3 style="margin:0; font-size:1.1rem; font-weight:700;">Performance Report</h3>
+                        <div style="display:flex; gap:10px;">
+                            <input type="date" id="perf-start" style="padding:6px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.8rem;">
+                            <input type="date" id="perf-end" style="padding:6px; border-radius:var(--radius-sm); border:1px solid var(--border); font-size:0.8rem;">
+                            <button class="btn" style="padding:6px 12px; font-size:0.8rem;" onclick="loadPerformanceReports()">Apply Filter</button>
+                        </div>
+                    </div>
+                    <div class="kpi-grid" style="grid-template-columns: repeat(5, 1fr); gap:15px;">
+                        <div style="text-align:center;">
+                            <div style="color:var(--text-muted); font-size:0.75rem; margin-bottom:5px; text-transform:uppercase; font-weight:700;">Working Days</div>
+                            <div style="font-size:1.2rem; font-weight:800;" id="perf-working-days">0</div>
+                        </div>
+                        <div style="text-align:center;">
+                            <div style="color:var(--text-muted); font-size:0.75rem; margin-bottom:5px; text-transform:uppercase; font-weight:700;">Total Hours</div>
+                            <div style="font-size:1.2rem; font-weight:800;" id="perf-total-hours">0h</div>
+                        </div>
+                        <div style="text-align:center;">
+                            <div style="color:var(--text-muted); font-size:0.75rem; margin-bottom:5px; text-transform:uppercase; font-weight:700;">Break Hours</div>
+                            <div style="font-size:1.2rem; font-weight:800;" id="perf-break-hours">0h</div>
+                        </div>
+                        <div style="text-align:center;">
+                            <div style="color:var(--text-muted); font-size:0.75rem; margin-bottom:5px; text-transform:uppercase; font-weight:700;">Work Hours</div>
+                            <div style="font-size:1.2rem; font-weight:800; color:var(--primary);" id="perf-work-hours">0h</div>
+                        </div>
+                        <div style="text-align:center;">
+                            <div style="color:var(--text-muted); font-size:0.75rem; margin-bottom:5px; text-transform:uppercase; font-weight:700;">Leaves Taken</div>
+                            <div style="font-size:1.2rem; font-weight:800;" id="perf-leaves-taken">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. ATTENDANCE LOG TABLE (HISTORY) -->
+                <div class="card" style="margin-bottom:30px;">
+                    <h4 style="margin-bottom:15px; font-size:0.95rem; font-weight:700;">Attendance Log</h4>
+                    <div style="overflow-x:auto;">
+                        <table id="dash-attendance-history" style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Total Hours</th>
+                                    <th>Break Hours</th>
+                                    <th>Tasks Done</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
                             <tbody></tbody>
                         </table>
                     </div>
@@ -119,7 +217,7 @@
                     </div>
                 </div>
 
-                <div class="kpi-grid">
+                <div class="kpi-grid" style="grid-template-columns: repeat(2, 1fr); gap: 20px;">
                     <div class="kpi-card">
                         <div class="kpi-icon blue"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg></div>
                         <div class="kpi-text"><h4>Total Interns</h4><h2 id="rep-total-interns">0</h2></div>
@@ -130,48 +228,25 @@
                     </div>
                 </div>
 
-                <div class="kpi-grid">
-                    <div class="kpi-card">
-                        <div class="kpi-text"><h4>Working Days</h4><h2 id="rep-working-days">0</h2></div>
-                    </div>
-                    <div class="kpi-card">
-                        <div class="kpi-text"><h4>Total Hours</h4><h2 id="rep-total-hours">0h 0m</h2></div>
-                    </div>
-                    <div class="kpi-card">
-                        <div class="kpi-text"><h4>Break Hours</h4><h2 id="rep-break-hours">0h 0m</h2></div>
-                    </div>
-                    <div class="kpi-card">
-                        <div class="kpi-text"><h4>Leaves Taken</h4><h2 id="rep-total-leaves">0</h2></div>
+                <!-- supervisor detail card -->
+                <div id="supervisor-breakdown-card" class="card" style="margin-top:20px;">
+                    <h3 style="margin-bottom:15px;">Supervisor Performance</h3>
+                    <div style="overflow-x:auto;">
+                        <table id="report-supervisor-list">
+                            <thead><tr><th>Supervisor Name</th><th>Intern Count</th><th>Works Completed</th><th>Pending Tasks (Due)</th></tr></thead>
+                            <tbody id="sup-performance-body"></tbody>
+                        </table>
                     </div>
                 </div>
 
-                <div class="dashboard-grid">
-                    <div class="card">
-                        <h3 style="margin-bottom:15px;">Intern Performance Roster</h3>
+                <!-- intern roster card -->
+                <div class="card" style="margin-top:20px;">
+                    <h3 style="margin-bottom:15px;">Intern Performance</h3>
+                    <div style="overflow-x:auto;">
                         <table id="report-intern-list">
-                            <thead><tr><th>Intern</th><th>Days</th><th>Worked Hrs</th><th>Break Hrs</th><th>Leaves</th><th>Tasks</th><th>Action</th></tr></thead>
+                            <thead><tr><th>Intern</th><th>Days</th><th>Leaves</th><th>Work Hrs</th><th>Break Hrs</th><th>Total Hrs</th><th>Tasks</th><th>Action</th></tr></thead>
                             <tbody></tbody>
                         </table>
-                    </div>
-                    <div id="intern-drilldown-card" class="card" style="display:none;">
-                        <h3 id="drill-name" style="margin-bottom:5px;">Intern Name</h3>
-                        <p id="drill-id" style="color:var(--text-muted); font-size:0.8rem; margin-bottom:20px;">EMP-ID</p>
-                        
-                        <h4 style="font-size:0.9rem; margin-bottom:10px;">Date-Wise Activity</h4>
-                        <div style="max-height:200px; overflow-y:auto; margin-bottom:20px;">
-                            <table class="narrow-table">
-                                <thead><tr><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Total</th></tr></thead>
-                                <tbody id="drill-attendance"></tbody>
-                            </table>
-                        </div>
-
-                        <h4 style="font-size:0.9rem; margin-bottom:10px;">Task-Wise Analysis</h4>
-                        <div style="max-height:200px; overflow-y:auto;">
-                            <table class="narrow-table">
-                                <thead><tr><th>Task</th><th>Duration</th><th>Status</th></tr></thead>
-                                <tbody id="drill-tasks"></tbody>
-                            </table>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -237,10 +312,11 @@
                                 <button class="btn" style="float:right; margin-top:10px; background:var(--secondary);" onclick="saveTaskDetails()">Save Notes</button>
                             </div>
 
-                            <div style="border-top:1px solid var(--border); padding-top:20px; display:flex; gap:15px; justify-content:flex-end;">
-                                <button class="btn" id="btn-task-start" style="background:var(--success); padding:10px 30px;" onclick="taskAction('start')">Start Work</button>
-                                <button class="btn" id="btn-task-pause" style="background:var(--warning); display:none; padding:10px 30px;" onclick="taskAction('pause')">Pause</button>
-                                <button class="btn" id="btn-task-stop" style="background:var(--danger); padding:10px 30px;" onclick="taskAction('stop')">Finish & Submit</button>
+                            <div style="border-top:1px solid var(--border); padding-top:20px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+                                <button class="btn" id="btn-task-delegate" style="background:var(--accent); display:none;" onclick="openDelegateModal()">Delegate Task</button>
+                                <button class="btn" id="btn-task-start" style="background:var(--success); padding:10px 20px;" onclick="taskAction('start')">Start Work</button>
+                                <button class="btn" id="btn-task-pause" style="background:var(--warning); display:none; padding:10px 20px;" onclick="taskAction('pause')">Pause</button>
+                                <button class="btn" id="btn-task-stop" style="background:var(--danger); padding:10px 20px;" onclick="taskAction('stop')">Finish & Submit</button>
                             </div>
                         </div>
                     </div>
@@ -328,16 +404,21 @@
 
                     <div id="admin-tab-supervisors" class="admin-tab-content">
                         <div style="background:var(--bg-light); padding:20px; border-radius:var(--radius-md); margin-bottom:30px;">
-                            <h3 style="font-size:1rem; margin-bottom:15px;">Register New Supervisor</h3>
-                            <div style="display:flex; gap:15px;">
-                                <input type="text" id="new-sup-name" placeholder="Full Name" style="flex:1; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
-                                <input type="text" id="new-sup-id" placeholder="Email" style="flex:1; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
-                                <input type="password" id="new-sup-pwd" placeholder="Password" style="flex:1; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
-                                <button class="btn" onclick="createSupervisor()">Save</button>
+                            <h3 style="font-size:1rem; margin-bottom:15px;">Register New Staff Account</h3>
+                            <div style="display:flex; flex-wrap:wrap; gap:15px;">
+                                <input type="text" id="new-sup-name" placeholder="Full Name" style="flex:1; min-width:200px; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
+                                <input type="text" id="new-sup-id" placeholder="Email" style="flex:1; min-width:200px; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
+                                <input type="password" id="new-sup-pwd" placeholder="Password" style="flex:1; min-width:200px; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
+                                <select id="new-sup-role" style="flex:1; min-width:150px; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
+                                    <option value="Team Lead">Team Lead</option>
+                                    <option value="Manager">Manager</option>
+                                    <option value="CEO">CEO</option>
+                                </select>
+                                <button class="btn" onclick="createSupervisor()">Register Account</button>
                             </div>
                         </div>
                         <table id="admin-supervisor-table">
-                            <thead><tr><th>Name</th><th>Email</th><th>Manage</th></tr></thead>
+                            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Manage</th></tr></thead>
                             <tbody></tbody>
                         </table>
                     </div>
@@ -533,6 +614,73 @@
     </div>
 </div>
 
-<script src="/dashboard.js"></script>
+<!-- MODAL: INTERN DETAILS (REPORT POPUP) -->
+<div id="intern-details-modal" class="modal">
+    <div class="modal-content" style="max-width:1000px; max-height:90vh;">
+        <div class="modal-header">
+            <div>
+                <h3 id="popup-intern-name" style="margin:0;">Intern Name</h3>
+                <small id="popup-intern-id" style="color:var(--text-muted);">EMP-ID</small>
+            </div>
+            <button class="close-btn" onclick="document.getElementById('intern-details-modal').classList.remove('active')">&times;</button>
+        </div>
+        <div style="padding-top:20px; overflow-y:auto;">
+            <table class="narrow-table" style="font-size:0.9rem;">
+                <thead style="position:sticky; top:0; background:var(--bg-white); z-index:5;">
+                    <tr>
+                        <th style="padding:15px;">Date</th>
+                        <th style="padding:15px;">Work Hrs</th>
+                        <th style="padding:15px;">Break Hrs</th>
+                        <th style="padding:15px; font-weight:800; color:var(--primary);">Total Hrs</th>
+                        <th style="padding:15px;">Tasks Completed</th>
+                    </tr>
+                </thead>
+                <tbody id="popup-drill-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: DELEGATE TASK -->
+<div id="delegate-modal" class="modal">
+    <div class="modal-content" style="max-width:400px;">
+        <div class="modal-header">
+            <h3>Delegate Task</h3>
+            <button class="close-btn" onclick="document.getElementById('delegate-modal').classList.remove('active')">&times;</button>
+        </div>
+        <div style="padding:10px 0;">
+            <p style="font-size:0.9rem; color:var(--text-muted); margin-bottom:15px;">Target subordinate to receive this work:</p>
+            <select id="delegate-target" style="width:100%; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm); margin-bottom:20px;"></select>
+            <button class="btn" style="width:100%; background:var(--primary);" onclick="executeDelegation()">Hand-off Task</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/dashboard.js"></script>
+    <!-- DAY DETAIL MODAL (DOUBLE TABLE) -->
+    <div id="day-detail-modal" class="modal">
+        <div class="modal-content" style="max-width:900px;">
+            <div class="modal-header">
+                <div>
+                    <h3 id="drill-day-title">Attendance Detail</h3>
+                    <div style="font-size:0.85rem; color:var(--text-muted);" id="drill-day-subtitle">Selected Date</div>
+                </div>
+                <button class="close-btn" onclick="document.getElementById('day-detail-modal').classList.remove('active')">&times;</button>
+            </div>
+            <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+                <h4 style="margin-bottom:10px; border-left:4px solid var(--primary); padding-left:10px; font-size:1rem;">Attendance Log Detail</h4>
+                <table id="drill-att-table" style="margin-bottom:30px; width:100%;">
+                    <thead><tr><th>Event Type</th><th>Start Time</th><th>End Time</th><th>Duration</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+
+                <h4 style="margin-bottom:10px; border-left:4px solid var(--accent); padding-left:10px; font-size:1rem;">Task Log Detail</h4>
+                <table id="drill-task-table" style="width:100%;">
+                    <thead><tr><th>Task Name</th><th>Start Time</th><th>Pause/End</th><th>Duration</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

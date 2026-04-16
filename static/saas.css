@@ -79,6 +79,7 @@ body {
 .kpi-icon.green { background: linear-gradient(135deg, #10b981 0%, #34d399 100%); box-shadow: 0 10px 15px -3px rgba(16,185,129,0.3); }
 .kpi-icon.yellow { background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%); box-shadow: 0 10px 15px -3px rgba(245,158,11,0.3); }
 .kpi-icon.purple { background: linear-gradient(135deg, #8b5cf6 0%, #a78bfa 100%); box-shadow: 0 10px 15px -3px rgba(139,92,246,0.3); }
+.kpi-icon.orange { background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%); box-shadow: 0 10px 15px -3px rgba(245,158,11,0.3); }
 .kpi-icon.red { background: linear-gradient(135deg, #ef4444 0%, #f87171 100%); box-shadow: 0 10px 15px -3px rgba(239,68,68,0.3); }
 .kpi-text h4 { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; }
 .kpi-text h2 { font-size: 1.8rem; font-weight: 800; color: var(--text-main); }

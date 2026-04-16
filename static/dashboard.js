@@ -1,11 +1,8 @@
 // dashboard.js overhaul
-let currentUser = null;
-let currentCalendarDate = new Date();
-let currentCalendarView = 'day'; // 'day', 'week', 'month', 'year'
-let presenceListData = []; 
-let activeTask = null;
-let activeTimer = null;
-let taskStartTime = null;
+// Permission Helpers
+const ROLE_RANKS = { 'CEO': 3, 'Admin': 3, 'Manager': 2, 'Team Lead': 1, 'Supervisor': 1, 'Intern': 0, 'Worker': 0 };
+function getRank() { return ROLE_RANKS[currentUser.role] || 0; }
+function isManagement() { return getRank() >= 1; }
 
 document.addEventListener('DOMContentLoaded', () => {
     const userJson = localStorage.getItem('user');
@@ -14,8 +11,15 @@ document.addEventListener('DOMContentLoaded', () => {
     hydrateUI();
     navTo('dashboard');
     
-    if(currentUser.role === 'Admin') {
-        setInterval(updatePresenceKPI, 60000);
+    // Default Performance Filter to current month
+    const now = new Date();
+    const ps = document.getElementById('perf-start');
+    const pe = document.getElementById('perf-end');
+    if(ps) ps.value = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+    if(pe) pe.value = now.toISOString().split('T')[0];
+
+    if(isManagement()) {
+        setInterval(loadPresenceRegistry, 60000);
     }
 });
 
@@ -29,23 +33,9 @@ function hydrateUI() {
     document.getElementById('user-identifier').textContent = currentUser.name;
     document.getElementById('user-role').textContent = currentUser.role;
     
-    if (currentUser.role === 'Admin' || currentUser.role === 'Supervisor') {
+    if (isManagement()) {
         document.getElementById('admin-nav-item').style.display = 'block';
     }
-    if (currentUser.role === 'Admin') {
-        document.getElementById('kpi-presence').style.display = 'flex';
-        updatePresenceKPI();
-    }
-}
-
-async function updatePresenceKPI() {
-    try {
-        const res = await fetch('/api/admin/intern-status');
-        const data = await res.json();
-        const logged = data.filter(i => i.status === 'Clocked In' || i.status === 'On Break').length;
-        document.getElementById('logged-count').textContent = logged;
-        presenceListData = data;
-    } catch(e) {}
 }
 
 function navTo(moduleName) {
@@ -58,40 +48,227 @@ function navTo(moduleName) {
     const target = document.getElementById(`module-${moduleName}`);
     if(target) {
         target.classList.add('active');
-        if(moduleName === 'attendance') updateAttendanceUI();
-        if(moduleName === 'reports') fetchReportData();
-        if(moduleName === 'leaves') fetchLeaveHistory();
-        if(moduleName === 'files') fetchFiles();
-        if(moduleName === 'calendar') renderCalendar();
-        if(moduleName === 'notifications') fetchNotifications();
-        if(moduleName === 'admin') loadAdminView();
-        if(moduleName === 'tasks') fetchTasks();
-        if(moduleName === 'dashboard') {
-            updateAttendanceUI();
-            fetchDashboardData();
-        }
+        if(moduleName === 'dashboard') loadDashboard();
+        else if(moduleName === 'attendance') updateAttendanceUI();
+        else if(moduleName === 'reports') fetchReportData();
+        else if(moduleName === 'leaves') fetchLeaveHistory();
+        else if(moduleName === 'files') fetchFiles();
+        else if(moduleName === 'calendar') renderCalendar();
+        else if(moduleName === 'notifications') fetchNotifications();
+        else if(moduleName === 'admin') loadAdminView();
+        else if(moduleName === 'tasks') fetchTasks();
     }
 }
 
-// --- DASHBOARD AGGREGATION ---
-async function fetchDashboardData() {
-    // 1. Next 5 Days Regular Tasks
-    const resReg = await fetch(`/api/intern/tasks?intern_id=${currentUser.id}&range=5days`);
-    const regTasks = await resReg.json();
-    const regTbody = document.getElementById('dash-priority-tasks').querySelector('tbody');
-    regTbody.innerHTML = regTasks.length ? '' : '<tr><td colspan="3" align="center">No priority work</td></tr>';
-    regTasks.slice(0, 5).forEach(t => {
-        regTbody.innerHTML += `<tr><td>${t.title}</td><td>${t.deadline}</td><td><button class="btn" style="padding:5px 10px; font-size:0.7rem;" onclick="quickStartTask('${t.id}')">Run</button></td></tr>`;
+// --- DASHBOARD MACHINE ---
+async function loadDashboard() {
+    updateAttendanceUI();
+    fetchHeadlineKPIs();
+    loadPerformanceReports();
+    fetchDashboardQueues();
+    if(isManagement()) {
+        loadPresenceRegistry();
+        fetchDashboardApprovals();
+    }
+}
+
+async function fetchDashboardApprovals() {
+    try {
+        const res = await fetch(`/api/pending-users?role=${currentUser.role}&user_id=${currentUser.id}`);
+        const data = await res.json();
+        const section = document.getElementById('dash-approvals-section');
+        const tbody = document.getElementById('dash-pending-body');
+        
+        if(!data.length) {
+            section.style.display = 'none';
+            return;
+        }
+        
+        section.style.display = 'block';
+        document.getElementById('dash-pending-count').textContent = data.length;
+        tbody.innerHTML = '';
+        data.forEach(p => {
+            tbody.innerHTML += `<tr>
+                <td style="font-weight:600;">${p.name}</td>
+                <td style="font-size:0.85rem;">${p.identifier}</td>
+                <td><span class="status-pill status-info" style="font-size:0.65rem;">${p.role}</span></td>
+                <td>
+                    <div style="display:flex; gap:8px;">
+                        <button class="btn" style="background:#10b981; padding:5px 12px; font-size:0.7rem;" onclick="updateUserStatus('${p.id}', 'Approved')">Approve</button>
+                        <button class="btn" style="background:#ef4444; padding:5px 12px; font-size:0.7rem;" onclick="updateUserStatus('${p.id}', 'Reject')">Reject</button>
+                    </div>
+                </td>
+            </tr>`;
+        });
+    } catch(e) {}
+}
+
+async function fetchHeadlineKPIs() {
+    try {
+        const res = await fetch(`/api/dashboard/stats?user_id=${currentUser.id}&role=${currentUser.role}`);
+        const data = await res.json();
+        document.getElementById('kpi-dash-work').textContent = data.today_work;
+        document.getElementById('kpi-dash-break').textContent = data.today_break;
+        document.getElementById('kpi-dash-total').textContent = data.today_total;
+        document.getElementById('kpi-dash-overdue').textContent = data.overdue_count;
+    } catch(e) {}
+}
+
+async function loadPerformanceReports() {
+    const start = document.getElementById('perf-start').value;
+    const end = document.getElementById('perf-end').value;
+    
+    const res = await fetch(`/api/admin/reports?role=${currentUser.role}&user_id=${currentUser.id}&start_date=${start}&end_date=${end}`);
+    const data = await res.json();
+    
+    document.getElementById('perf-working-days').textContent = data.working_days;
+    document.getElementById('perf-total-hours').textContent = formatSec(data.total_hours + data.break_hours);
+    document.getElementById('perf-break-hours').textContent = formatSec(data.break_hours);
+    document.getElementById('perf-work-hours').textContent = formatSec(data.total_hours);
+    document.getElementById('perf-leaves-taken').textContent = data.total_leaves;
+    
+    const tbody = document.getElementById('dash-attendance-history').querySelector('tbody');
+    tbody.innerHTML = '';
+    data.drilldown.forEach(day => {
+        tbody.innerHTML += `<tr>
+            <td style="font-weight:600;">${day.date}</td>
+            <td>${day.total_hrs}h</td>
+            <td>${day.break_hrs}h</td>
+            <td>${day.tasks.length}</td>
+            <td><button class="btn" style="padding:4px 10px; font-size:0.75rem;" onclick="openDayDetailModal('${day.date}')">View Details</button></td>
+        </tr>`;
+    });
+}
+
+async function openDayDetailModal(date) {
+    document.getElementById('drill-day-subtitle').textContent = date;
+    document.getElementById('day-detail-modal').classList.add('active');
+    
+    const res = await fetch(`/api/dashboard/day-drilldown?user_id=${currentUser.id}&date=${date}`);
+    const data = await res.json();
+    
+    const attBody = document.getElementById('drill-att-table').querySelector('tbody');
+    attBody.innerHTML = '';
+    if(!data.attendance.length) attBody.innerHTML = '<tr><td colspan="4" align="center" style="padding:20px; color:var(--text-muted);">No attendance logs for this day</td></tr>';
+    data.attendance.forEach(l => {
+        attBody.innerHTML += `<tr>
+            <td><strong style="color:var(--primary);">${l.type}</strong></td>
+            <td>${l.start}</td>
+            <td>${l.end}</td>
+            <td style="font-weight:700;">${l.dur}</td>
+        </tr>`;
     });
 
-    // 2. Office Work Queue
-    const resOff = await fetch(`/api/intern/tasks?intern_id=${currentUser.id}&type=Office&status=Pending`);
-    const offTasks = await resOff.json();
-    const offTbody = document.getElementById('dash-office-tasks').querySelector('tbody');
-    offTbody.innerHTML = offTasks.length ? '' : '<tr><td colspan="3" align="center">No pending reviews</td></tr>';
-    offTasks.forEach(t => {
-        offTbody.innerHTML += `<tr><td>${t.title}</td><td>${t.deadline || 'Today'}</td><td><span class="status-pill status-warning">Review</span></td></tr>`;
+    const taskBody = document.getElementById('drill-task-table').querySelector('tbody');
+    taskBody.innerHTML = '';
+    if(!data.tasks.length) taskBody.innerHTML = '<tr><td colspan="4" align="center" style="padding:20px; color:var(--text-muted);">No task logs for this day</td></tr>';
+    data.tasks.forEach(t => {
+        taskBody.innerHTML += `<tr>
+            <td>${t.title}</td>
+            <td>${t.start}</td>
+            <td>${t.end}</td>
+            <td style="font-weight:700; color:var(--accent);">${t.dur}</td>
+        </tr>`;
     });
+}
+
+async function loadPresenceRegistry() {
+    const regEl = document.getElementById('admin-presence-registry');
+    if(!regEl) return;
+    regEl.style.display = 'block';
+    
+    const res = await fetch(`/api/admin/presence-registry?user_id=${currentUser.id}&role=${currentUser.role}`);
+    const data = await res.json();
+    
+    document.getElementById('reg-count-badge').textContent = `${data.count} Logged`;
+    const tbody = document.getElementById('presence-registry-table').querySelector('tbody');
+    tbody.innerHTML = '';
+    
+    if(data.logged.length) {
+        tbody.innerHTML += `<tr style="background:rgba(37,99,235,0.05);"><td colspan="3" style="font-weight:800; font-size:0.7rem; color:var(--primary); letter-spacing:0.05em;">CURRENTLY LOGGED IN</td></tr>`;
+        data.logged.forEach(i => {
+            tbody.innerHTML += `<tr>
+                <td style="font-weight:600;">${i.name}</td>
+                <td><span class="status-pill status-success" style="font-size:0.65rem;">${i.status}</span></td>
+                <td style="font-size:0.8rem; color:var(--text-muted);">${i.last_action}</td>
+            </tr>`;
+        });
+    }
+    
+    if(data.on_leave.length) {
+        tbody.innerHTML += `<tr style="background:rgba(217,119,6,0.05);"><td colspan="3" style="font-weight:800; font-size:0.7rem; color:#d97706; letter-spacing:0.05em;">ON LEAVE</td></tr>`;
+        data.on_leave.forEach(i => {
+            tbody.innerHTML += `<tr>
+                <td style="font-weight:600;">${i.name}</td>
+                <td><span class="status-pill status-warning" style="font-size:0.65rem;">Leave</span></td>
+                <td style="font-size:0.8rem; color:var(--text-muted);">${i.reason}</td>
+            </tr>`;
+        });
+    }
+
+    if(data.not_logged.length) {
+        tbody.innerHTML += `<tr style="background:rgba(239,68,68,0.05);"><td colspan="3" style="font-weight:800; font-size:0.7rem; color:#ef4444; letter-spacing:0.05em;">NOT LOGGED IN</td></tr>`;
+        data.not_logged.forEach(i => {
+            tbody.innerHTML += `<tr>
+                <td style="font-weight:600;">${i.name}</td>
+                <td><span class="status-pill status-danger" style="font-size:0.65rem;">Absent</span></td>
+                <td>N/A</td>
+            </tr>`;
+        });
+    }
+}
+
+async function fetchDashboardQueues() {
+    try {
+        const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
+        const [resReg, resOff] = await Promise.all([
+            fetch(`/api/intern/tasks?intern_id=${currentUser.id}&range=5days`),
+            fetch(`/api/intern/tasks?intern_id=${currentUser.id}&type=Office&status=Pending`)
+        ]);
+        
+        const regTasks = await resReg.json();
+        const offTasks = await resOff.json();
+        
+        // Tag Categories
+        const priorityItems = regTasks.map(t => ({...t, category: 'Priority'}));
+        const officeItems = offTasks.filter(t => t.deadline === todayStr || !t.deadline).map(t => ({...t, category: 'Office'}));
+        
+        const integrated = [...priorityItems, ...officeItems];
+        
+        // De-duplicate if a task is in both
+        const unique = Array.from(new Map(integrated.map(idx => [idx.id, idx])).values());
+        
+        // Identify Overdue
+        unique.forEach(t => {
+            if(t.deadline && t.deadline < todayStr && t.status !== 'Completed') {
+                t.category = 'Overdue';
+            }
+        });
+        
+        // Sort: Overdue (0) -> Office (1) -> Priority (2)
+        const catMap = { 'Overdue': 0, 'Office': 1, 'Priority': 2 };
+        unique.sort((a,b) => (catMap[a.category] ?? 3) - (catMap[b.category] ?? 3));
+        
+        const tbody = document.getElementById('dash-integrated-tasks').querySelector('tbody');
+        tbody.innerHTML = '';
+        if(!unique.length) {
+            tbody.innerHTML = '<tr><td colspan="5" align="center" style="padding:40px; color:var(--text-muted); font-size:0.9rem;">No priority tasks assigned for the next 5 days.</td></tr>';
+            return;
+        }
+        
+        unique.forEach(t => {
+            const catClass = t.category === 'Overdue' ? 'status-danger' : t.category === 'Office' ? 'status-warning' : 'status-success';
+            tbody.innerHTML += `<tr>
+                <td style="font-weight:600; color:var(--text-main);">${t.title}</td>
+                <td><span class="status-pill ${catClass}" style="font-size:0.65rem; border:1px solid rgba(0,0,0,0.05);">${t.category}</span></td>
+                <td style="font-size:0.85rem; color:var(--text-muted);">${t.deadline || 'Today'}</td>
+                <td><span class="status-pill status-${t.status === 'Completed' ? 'success' : t.status === 'Running' ? 'warning' : 'danger'}" style="font-size:0.65rem;">${t.status}</span></td>
+                <td><button class="btn" style="padding:6px 14px; font-size:0.75rem; min-width:80px;" onclick="quickStartTask('${t.id}')">Run</button></td>
+            </tr>`;
+        });
+    } catch(e) {
+        console.error("Queue integration failed:", e);
+    }
 }
 
 // --- ATTENDANCE MACHINE ---
@@ -137,6 +314,12 @@ async function logAttendance(action) {
 }
 
 async function performLog(action, lat, lng) {
+    // FEAT: Auto-pause task on break or logout
+    if((action === 'Clock Out' || action === 'Start Break') && activeTask && activeTask.status === 'Running') {
+        console.log("Auto-pausing active task before attendance log...");
+        await taskAction('pause');
+    }
+
     const res = await fetch('/api/attendance/log', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
@@ -165,32 +348,57 @@ async function fetchReportData() {
         tbody.innerHTML += `<tr>
             <td>${i.name}</td>
             <td>${i.working_days}</td>
+            <td>${i.leaves}</td>
             <td>${i.worked_hrs}h</td>
             <td>${i.break_hrs}h</td>
-            <td>${i.leaves}</td>
+            <td style="font-weight:700;">${i.total_hrs}h</td>
             <td>${i.tasks_done}</td>
-            <td><button class="btn" style="padding:5px 10px; font-size:0.7rem;" onclick="drillDownIntern('${i.id}', '${i.name}')">View Detail</button></td>
+            <td><button class="btn" style="padding:5px 10px; font-size:0.7rem;" onclick="openInternDetailsModal('${i.id}', '${i.name}')">View Detail</button></td>
         </tr>`;
     });
+
+    // Populate Supervisor Table
+    const supBody = document.getElementById('sup-performance-body');
+    if(supBody) {
+        supBody.innerHTML = '';
+        data.supervisor_breakdown.forEach(s => {
+            supBody.innerHTML += `<tr>
+                <td>${s.name}</td>
+                <td>${s.intern_count}</td>
+                <td>${s.works_completed}</td>
+                <td style="color:var(--danger); font-weight:600;">${s.pending_works}</td>
+            </tr>`;
+        });
+        if(!data.supervisor_breakdown.length) supBody.innerHTML = '<tr><td colspan="4" align="center">No supervisor data available</td></tr>';
+    }
 }
 
-async function drillDownIntern(id, name) {
+async function openInternDetailsModal(id, name) {
+    document.getElementById('intern-details-modal').classList.add('active');
+    document.getElementById('popup-intern-name').textContent = name;
+    document.getElementById('popup-intern-id').textContent = `EMP-${id}`;
+    
     const start = document.getElementById('report-start').value;
     const end = document.getElementById('report-end').value;
     const res = await fetch(`/api/admin/reports?role=${currentUser.role}&user_id=${currentUser.id}&intern_id=${id}&start_date=${start}&end_date=${end}`);
     const data = await res.json();
     
-    document.getElementById('intern-drilldown-card').style.display = 'block';
-    document.getElementById('drill-name').textContent = name;
-    document.getElementById('drill-id').textContent = `EMP-${id}`;
+    const body = document.getElementById('popup-drill-body');
+    body.innerHTML = '';
     
-    const attBody = document.getElementById('drill-attendance');
-    attBody.innerHTML = data.drilldown.attendance.map(a => `<tr><td>${a.date}</td><td>${a.in}</td><td>${a.out}</td><td>${a.total}h</td></tr>`).join('');
-    
-    const taskBody = document.getElementById('drill-tasks');
-    taskBody.innerHTML = data.drilldown.tasks.map(t => `<tr><td>${t.title}</td><td>${t.duration}h</td><td><span class="status-pill status-${t.status==='Completed'?'success':'warning'}">${t.status}</span></td></tr>`).join('');
-    
-    document.getElementById('intern-drilldown-card').scrollIntoView({behavior: 'smooth'});
+    data.drilldown.forEach(day => {
+        const taskList = day.tasks.length ? day.tasks.map(t => `<div style="font-size:11px;">• ${t.title} (${t.duration}h)</div>`).join('') : '<span style="color:var(--text-muted); font-size:11px;">No tasks logged</span>';
+        body.innerHTML += `
+            <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:12px; font-weight:600;">${day.date}</td>
+                <td style="padding:12px;">${day.work_hrs}h</td>
+                <td style="padding:12px;">${day.break_hrs}h</td>
+                <td style="padding:12px; font-weight:700; color:var(--primary);">${day.total_hrs}h</td>
+                <td style="padding:12px;">${taskList}</td>
+            </tr>
+        `;
+    });
+    if(!data.drilldown.length) body.innerHTML = '<tr><td colspan="5" align="center" style="padding:40px; color:var(--text-muted);">No activity logged in this range</td></tr>';
 }
 
 function formatSec(sec) {
@@ -253,6 +461,10 @@ function openTask(task) {
         document.getElementById('td-time').textContent = '00:00:00';
         if(activeTimer) { clearInterval(activeTimer); activeTimer = null; }
     }
+
+    // Delegation Visibility
+    const delBtn = document.getElementById('btn-task-delegate');
+    if(delBtn) delBtn.style.display = isManagement() ? 'block' : 'none';
 }
 
 function renderSubtasks(subtasksJson) {
@@ -421,7 +633,7 @@ async function applyBulkAction() {
     const actionVal = document.getElementById('bulk-action-select').value;
     if(!selected.length || !actionVal) return alert('Select interns and an action');
     
-    let payload = {admin_role: 'Admin', intern_ids: selected, action: ''};
+    let payload = {admin_role: currentUser.role, user_id: currentUser.id, intern_ids: selected, action: ''};
     if(actionVal.startsWith('sup_')) {
         payload.action = 'assign_supervisor';
         payload.supervisor_id = actionVal.replace('sup_', '');
@@ -449,12 +661,11 @@ function switchAdminTab(tab) {
     
     if(tab === 'leaves') fetchLeaveHistory();
 }
-
 async function loadAdminView() {
-    if(currentUser.role !== 'Admin' && currentUser.role !== 'Supervisor') return;
+    if(!isManagement()) return;
     
     // Populate Roster
-    const res = await fetch('/api/admin/roster?role=Admin'); // Admin/Sup logic handled by ID
+    const res = await fetch(`/api/admin/roster?role=${currentUser.role}&user_id=${currentUser.id}`);
     const data = await res.json();
     const rosterBody = document.getElementById('admin-roster-body');
     rosterBody.innerHTML = '';
@@ -470,8 +681,9 @@ async function loadAdminView() {
     // Populate Bulk Selects
     const supList = document.getElementById('bulk-sup-list');
     const grList = document.getElementById('bulk-group-list');
-    supList.innerHTML = data.supervisors.map(s => `<option value="sup_${s.id}">${s.name}</option>`).join('');
-    // Groups fetching (assumed endpoint exists or mocked)
+    supList.innerHTML = data.supervisors.map(s => `<option value="sup_${s.id}">${s.name} (${s.role})</option>`).join('');
+    
+    // Groups fetching (hierarchically filtered)
     const grRes = await fetch(`/api/supervisor/groups?supervisor_id=${currentUser.id}`);
     const groups = await grRes.json();
     grList.innerHTML = groups.map(g => `<option value="grp_${g.id}">${g.name}</option>`).join('');
@@ -479,8 +691,77 @@ async function loadAdminView() {
     // Update Notice Targets
     const noticeSups = document.getElementById('notice-supervisors');
     const noticeGrps = document.getElementById('notice-groups');
-    noticeSups.innerHTML = data.supervisors.map(s => `<option value="sup_${s.id}">${s.name}'s Interns</option>`).join('');
+    noticeSups.innerHTML = data.supervisors.map(s => `<option value="sup_${s.id}">${s.name}'s Hierarchy</option>`).join('');
     noticeGrps.innerHTML = groups.map(g => `<option value="grp_${g.id}">${g.name} Members</option>`).join('');
+
+    // Pending Users
+    const pendingRes = await fetch(`/api/pending-users?role=${currentUser.role}&user_id=${currentUser.id}`);
+    const pendingData = await pendingRes.json();
+    const pendingBody = document.getElementById('admin-pending-users');
+    if(pendingBody) {
+        pendingBody.innerHTML = '';
+        pendingData.forEach(p => {
+            pendingBody.innerHTML += `<tr>
+                <td>${p.name}</td><td>${p.identifier}</td><td>${p.role}</td>
+                <td>
+                    <button class="btn" style="background:#10b981; padding:5px 10px;" onclick="updateUserStatus('${p.id}', 'Approved')">Approve</button>
+                    <button class="btn" style="background:#ef4444; padding:5px 10px;" onclick="updateUserStatus('${p.id}', 'Rejected')">Reject</button>
+                </td>
+            </tr>`;
+        });
+        if(!pendingData.length) pendingBody.innerHTML = '<tr><td colspan="4" align="center">No pending approvals</td></tr>';
+    }
+
+    // Populate Supervisors Table
+    const supRes = await fetch(`/api/admin/supervisors?role=${currentUser.role}&user_id=${currentUser.id}`);
+    const supData = await supRes.json();
+    const supTableBody = document.getElementById('admin-supervisor-table').querySelector('tbody');
+    supTableBody.innerHTML = '';
+    supData.forEach(s => {
+        supTableBody.innerHTML += `<tr>
+            <td style="font-weight:600;">${s.name}</td><td>${s.identifier}</td>
+            <td><span class="status-pill status-info" style="font-size:0.7rem;">${s.role}</span></td>
+            <td><button class="btn" onclick="alert('Manage ${s.name} (Implementation Pending)')">Edit</button></td>
+        </tr>`;
+    });
+}
+
+async function createSupervisor() {
+    const payload = {
+        admin_role: currentUser.role,
+        user_id: currentUser.id,
+        name: document.getElementById('new-sup-name').value,
+        identifier: document.getElementById('new-sup-id').value,
+        password: document.getElementById('new-sup-pwd').value,
+        role: document.getElementById('new-sup-role').value
+    };
+    if(!payload.name || !payload.identifier || !payload.password) return alert('Fill all fields');
+
+    const res = await fetch('/api/admin/supervisors', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+    });
+    if(res.ok) {
+        alert('Staff Account Created');
+        loadAdminView();
+    } else {
+        const error = await res.json();
+        alert(error.error || 'Failed to create');
+    }
+}
+
+async function updateUserStatus(userId, status) {
+    const res = await fetch(`/api/users/${userId}/status`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({role: currentUser.role, user_id: currentUser.id, status: status})
+    });
+    if(res.ok) {
+        alert(`User ${status}`);
+        loadAdminView();
+        if(document.getElementById('dash-approvals-section')) fetchDashboardApprovals();
+    }
 }
 
 function updateSelCount() {
@@ -671,11 +952,70 @@ async function populateTaskTargets() {
     sel.innerHTML = '<option value="">Select Target...</option>';
     sel.innerHTML += `<option value="u${currentUser.id}">Self (Me)</option>`;
     
-    // Admins and supervisors see interns
-    if(currentUser.role === 'Admin' || currentUser.role === 'Supervisor') {
-        const res = await fetch('/api/admin/roster?role=Admin'); // Simplified, backend handles permissions
+    // Management roles see their subordinates (Leads and Workers)
+    if(isManagement()) {
+        const res = await fetch(`/api/admin/roster?role=${currentUser.role}&user_id=${currentUser.id}`);
         const data = await res.json();
-        data.interns.forEach(i => sel.innerHTML += `<option value="u${i.id}">${i.name} (EMP-${i.id})</option>`);
+        
+        // Add Team Leads
+        if(data.supervisors && data.supervisors.length > 0) {
+            sel.innerHTML += '<optgroup label="Team Leads / Managers">';
+            data.supervisors.forEach(s => {
+                if(s.id != currentUser.id) sel.innerHTML += `<option value="u${s.id}">${s.name} (${s.role})</option>`;
+            });
+            sel.innerHTML += '</optgroup>';
+        }
+        
+        // Add Workers
+        if(data.interns && data.interns.length > 0) {
+            sel.innerHTML += '<optgroup label="Workers / Interns">';
+            data.interns.forEach(i => sel.innerHTML += `<option value="u${i.id}">${i.name}</option>`);
+            sel.innerHTML += '</optgroup>';
+        }
+    }
+}
+
+async function openDelegateModal() {
+    if(!activeTask) return;
+    const modal = document.getElementById('delegate-modal');
+    modal.classList.add('active');
+    
+    const sel = document.getElementById('delegate-target');
+    sel.innerHTML = '<option value="">Select Recipient...</option>';
+    
+    const res = await fetch(`/api/admin/roster?role=${currentUser.role}&user_id=${currentUser.id}`);
+    const data = await res.json();
+    
+    // Combine all subordinates for delegation
+    const allSubs = [...(data.supervisors || []), ...(data.interns || [])];
+    allSubs.forEach(s => {
+        if(s.id != currentUser.id) sel.innerHTML += `<option value="${s.id}">${s.name} (${s.role || 'Worker'})</option>`;
+    });
+}
+
+async function executeDelegation() {
+    const targetId = document.getElementById('delegate-target').value;
+    if(!targetId) return alert('Select someone to delegate to');
+    
+    const res = await fetch('/api/tasks/reassign', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            assignment_id: activeTask.assignment_id,
+            new_user_id: targetId,
+            admin_id: currentUser.id
+        })
+    });
+    
+    if(res.ok) {
+        alert('Task delegated successfully');
+        document.getElementById('delegate-modal').classList.remove('active');
+        fetchTasks();
+        document.getElementById('task-detail-view').style.display = 'none';
+        document.getElementById('task-detail-empty').style.display = 'flex';
+    } else {
+        const err = await res.json();
+        alert(err.error || 'Delegation failed');
     }
 }
 
