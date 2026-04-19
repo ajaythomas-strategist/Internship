@@ -22,18 +22,18 @@ scopes = [
 
 # Worksheets Mapping
 WORKSHEETS = {
-    'Users': ['UserID', 'Name', 'Identifier', 'Password', 'Role', 'Status', 'SupervisorID', 'ProfilePhoto'],
-    'Groups': ['GroupID', 'Name', 'SupervisorID'],
+    'Users': ['UserID', 'Name', 'Identifier', 'Password', 'Role', 'Status', 'SupervisorID', 'GroupID', 'Mobile', 'ProfilePhoto'],
+    'Groups': ['GroupID', 'GroupName', 'SupervisorID'],
     'GroupMembers': ['GroupID', 'InternID'],
-    'AttendanceLogs': ['LogID', 'UserID', 'Action', 'Timestamp', 'Latitude', 'Longitude'],
+    'AttendanceLogs': ['LogID', 'UserID', 'Action', 'Timestamp', 'Latitude', 'Longitude', 'IsOffSite'],
     'TaskMaster': ['TaskID', 'TaskName', 'Description', 'ExpectedTime', 'Notes', 'Subtasks', 'TaskType'],
-    'TaskAssignment': ['AssignmentID', 'TaskID', 'AssignedTo', 'AssignedBy', 'Deadline', 'Status'],
+    'TaskAssignment': ['AssignmentID', 'TaskID', 'AssignedTo', 'AssignedBy', 'Deadline', 'Status', 'IsRework'],
     'TaskLogs': ['LogID', 'TaskID', 'UserID', 'StartTime', 'EndTime', 'Duration', 'Status', 'AttemptNo'],
-    'Calendar': ['CalendarID', 'TaskID', 'UserID', 'Date', 'StartTime', 'EndTime', 'RecurringType', 'EndDate'],
+    'Calendar': ['CalendarID', 'TaskID', 'UserID', 'Date', 'StartTime', 'EndTime', 'Recurrence', 'EndDate'],
     'Files': ['FileID', 'UserID', 'TaskID', 'FileName', 'DriveLink', 'Status', 'Comments'],
     'Leaves': ['LeaveID', 'UserID', 'Date', 'Reason', 'Status'],
     'Messages': ['MessageID', 'SenderID', 'ReceiverID', 'GroupID', 'Message', 'Timestamp', 'FileLink'],
-    'Notifications': ['NotificationID', 'Title', 'Message', 'Type', 'TargetRole', 'TargetGroup', 'TargetSupervisorID', 'CreatedBy', 'Timestamp']
+    'Notifications': ['NotificationID', 'Title', 'Message', 'Type', 'TargetRole', 'TargetGroup', 'TargetSupervisorID', 'CreatedBy', 'Timestamp', 'IsRead']
 }
 
 def get_gspread_client():
@@ -81,7 +81,7 @@ def init_db():
             if not headers:
                 ws.append_row(columns)
                 
-    # Create Default Admin User
+    # Create Default SuperAdmin User
     admin_identifier = 'ajay.thestrategist@gmail.com'
     admin_user = fetch_one('Users', 'Identifier', admin_identifier)
     if not admin_user:
@@ -90,23 +90,27 @@ def init_db():
             'Name': 'Ajay Thomas',
             'Identifier': admin_identifier,
             'Password': 'AjayThomas@1',
-            'Role': 'Admin',
+            'Role': 'SuperAdmin',
             'Status': 'Approved',
-            'SupervisorID': ''
+            'SupervisorID': '',
+            'GroupID': '',
+            'Mobile': '0000000000'
         })
 
 # CRITICAL CRUD WRAPPERS
 
 MOCK_DB = {ws: [] for ws in WORKSHEETS.keys()}
-# Inject the requested admin user for immediate local testing
+# Inject the requested SuperAdmin user for immediate local testing
 MOCK_DB['Users'] = [{
     'UserID': 1, 
     'Name': 'Ajay Thomas', 
     'Identifier': 'ajay.thestrategist@gmail.com', 
     'Password': 'AjayThomas@1', 
-    'Role': 'Admin', 
+    'Role': 'SuperAdmin', 
     'Status': 'Approved', 
     'SupervisorID': '', 
+    'GroupID': '',
+    'Mobile': '0000000000',
     'ProfilePhoto': ''
 }]
 
@@ -207,7 +211,7 @@ def upload_file_to_drive(file_obj, filename, user_id, task_id=""):
     })
     return link
 
-    return details
+
 
 def get_all_subordinates_recursive(user_id):
     """Recursively fetches all UserIDs under a specific user in the hierarchy."""
@@ -253,7 +257,7 @@ def get_detailed_presence(viewer_id=None):
         status = 'Not Logged In'
         if u_logs:
             last_a = u_logs[-1]['Action']
-            status = 'Clocked In' if last_a in ['Clock In', 'End Break'] else 'On Break' if last_a == 'Start Break' else 'Clocked Out'
+            status = 'Clocked In' if last_a in ['clock_in', 'break_end'] else 'On Break' if last_a == 'break_start' else 'Clocked Out'
         
         current_task_name = 'None'
         current_duration = '0s'
@@ -305,11 +309,11 @@ def get_intern_presence(viewer_id=None, date_filter=None):
         last_action = 'None'
         if user_logs:
             last_action = user_logs[-1]['Action']
-            if last_action in ['Clock In', 'End Break']:
+            if last_action in ['clock_in', 'break_end']:
                 status = 'Clocked In'
-            elif last_action == 'Start Break':
+            elif last_action == 'break_start':
                 status = 'On Break'
-            elif last_action == 'Clock Out':
+            elif last_action == 'clock_out':
                 status = 'Clocked Out'
         
         presence_list.append({

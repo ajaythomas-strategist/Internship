@@ -82,7 +82,7 @@ async function renderMessages() {
     
     let url = `/api/chat/messages?user_id=${currentUser.id}`;
     if(isGroupChat) {
-        url += `&group_id=${activeChat.replace('g','')}`;
+        url += `&group_id=${String(activeChat).replace('g','')}`;
     } else {
         url += `&other_id=${activeChat}`;
     }
@@ -93,7 +93,7 @@ async function renderMessages() {
         
         container.innerHTML = '';
         msgs.forEach(m => {
-            const isMe = str(m.SenderID) === str(currentUser.id);
+            const isMe = String(m.SenderID) === String(currentUser.id);
             const wrapper = document.createElement('div');
             wrapper.className = `message-wrapper ${isMe ? 'sent' : 'received'}`;
             
